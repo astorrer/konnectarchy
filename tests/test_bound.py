@@ -386,8 +386,8 @@ class BoundReadScannedTest(unittest.TestCase):
             self.assertEqual(result[0], "hello")
 
     def test_rejects_symlink_swap_before_read(self):
-        with tempfile.TemporaryDirectory() as d:
-            victim = Path(d, "victim.txt")
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as other:
+            victim = Path(other, "victim.txt")
             victim.write_text("BEGIN:VCARD\nFN:Victim\nEND:VCARD\n")
             p = Path(d, "card.txt")
             p.write_text("BEGIN:VCARD\nFN:Real\nEND:VCARD\n")

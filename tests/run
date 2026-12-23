@@ -6,6 +6,14 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 failed=0
 
+# The Omarchy checks need its files. CI sets this so they cannot go missing.
+skip() {
+  echo "skip $1"
+  if [[ -n ${REQUIRE_OMARCHY:-} ]]; then
+    failed=1
+  fi
+}
+
 run() {
   local name=$1
   shift
@@ -38,7 +46,7 @@ run "setup" python3 tests/test_setup.py
 if command -v omarchy >/dev/null 2>&1; then
   run "plugin-validate" omarchy plugin validate "$ROOT"
 else
-  echo "skip plugin-validate (omarchy not on PATH)"
+  skip "plugin-validate (omarchy not on PATH)"
 fi
 
 OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy}
@@ -50,7 +58,7 @@ if [[ -x $qmllint_bin && -d $OMARCHY_PATH/shell ]]; then
   run "qmllint" "$qmllint_bin" -I "$imports" \
     Panel.qml TailnetView.qml Monitor.qml Service.qml SmsView.qml NotificationsView.qml CopyChip.qml ConnectIcon.qml
 else
-  echo "skip qmllint"
+  skip "qmllint"
 fi
 
 if (( failed )); then

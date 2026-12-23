@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Turn a disposable Arch container into what an Omarchy user runs.
+# Usage: prepare stable|edge   (stable: the current release, edge: development)
+set -euo pipefail
+
+channel=${1:-stable}
+case $channel in
+  stable) mirror=stable-mirror package=omarchy ;;
+  edge) mirror=mirror package=omarchy-dev ;;
+  *) echo "Usage: prepare stable|edge" >&2; exit 2 ;;
+esac
+[[ -f /.dockerenv || -f /run/.containerenv || ${CI:-} == true ]] || { echo "Run this in a container." >&2; exit 1; }
+
+here=$(cd "$(dirname "$0")" && pwd)
+# Omarchy's package signing keys, as listed by its omarchy-keyring package.
+keys=(40DFB630FF42BCFFB047046CF0134EE680CAC571 0C370F6E842C95CE724A651F8421F6BC798B6132)
+pacman-key --init
+pacman-key --populate archlinux
+pacman-key --add "$here/omarchy.asc"
+pacman-key --lsign-key "${keys[@]}"
+
+echo "Server = https://$mirror.omarchy.org/\$repo/os/\$arch" > /etc/pacman.d/mirrorlist
+sed -i "/^\[core\]/i [omarchy]\nServer = https://pkgs.omarchy.org/$channel/\$arch\n" /etc/pacman.conf
+
+# Omarchy's mirror can trail Arch, so allow downgrades to match it.
+pacman -Syyuu --noconfirm --needed quickshell qt6-declarative python-gobject \
+  nodejs jq git dbus sway grim ttf-jetbrains-mono-nerd-basic
+
+# Only the shell and its commands are needed, not the whole desktop.
+pacman -Sddw --noconfirm "$package"
+bsdtar -xf "/var/cache/pacman/pkg/$package"-[0-9]*.pkg.tar.zst -C / usr/share/omarchy usr/bin
+# Containers cannot grant sway's realtime capability, and exec fails without it.
+setcap -r /usr/bin/sway 2>/dev/null || true
+pacman -Q quickshell qt6-declarative
+echo "Omarchy $(cat /usr/share/omarchy/version 2>/dev/null || echo "$package")"

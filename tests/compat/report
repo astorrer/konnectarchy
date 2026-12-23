@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Open an issue when a channel fails and close it when the channel recovers.
+set -euo pipefail
+
+run_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs")
+
+for channel in stable edge; do
+  title="Konnectarchy fails on Omarchy $channel"
+  result=$(jq -r --arg name "$channel" '.jobs[] | select(.name == $name) | .conclusion' <<<"$jobs")
+  step=$(jq -r --arg name "$channel" \
+    '[.jobs[] | select(.name == $name) | .steps[] | select(.conclusion == "failure") | .name] | join(", ")' <<<"$jobs")
+  issue=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --author "app/github-actions" --limit 100 --json number,title |
+    jq -r --arg title "$title" '[.[] | select(.title == $title) | .number][0] // empty')
+
+  if [[ $result == success ]]; then
+    [[ -z $issue ]] || gh issue close "$issue" -R "$GITHUB_REPOSITORY" --comment "Passing again: $run_url"
+  elif [[ -z $issue ]]; then
+    body="The daily check failed at: ${step:-$result}.
+
+Log and screenshots: $run_url
+
+A failure at \"Install Omarchy\" usually means a mirror was down. This issue closes itself when the check passes."
+    gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+  fi
+done

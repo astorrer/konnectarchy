@@ -1,0 +1,60 @@
+# Runs the plugin on the packages Omarchy ships. The daily run catches Omarchy
+# changes that break us, and keeps one issue open per channel while it fails.
+name: omarchy
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "23 13 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: omarchy-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  compat:
+    name: ${{ matrix.channel }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: archlinux:latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # stable is what users have. edge is Omarchy's development build.
+        channel: [stable, edge]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Omarchy
+        run: tests/compat/prepare ${{ matrix.channel }}
+      - name: Run unit tests
+        run: PATH=/usr/share/omarchy/bin:$PATH tests/run
+        env:
+          REQUIRE_OMARCHY: 1
+      - name: Open every screen
+        if: ${{ !cancelled() }}
+        run: python3 tests/compat/panel.py compat-screens
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: screens-${{ matrix.channel }}
+          path: compat-screens
+          retention-days: 14
+
+  report:
+    needs: compat
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'push' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: tests/compat/report
+        env:
+          GH_TOKEN: ${{ github.token }}
