@@ -32,4 +32,4 @@ bsdtar -xf "/var/cache/pacman/pkg/$package"-[0-9]*.pkg.tar.zst -C / usr/share/om
 # Containers cannot grant sway's realtime capability, and exec fails without it.
 setcap -r /usr/bin/sway 2>/dev/null || true
 pacman -Q quickshell qt6-declarative
-echo "Omarchy $(cat /usr/share/omarchy/version 2>/dev/null || echo "$package")"
+basename "/var/cache/pacman/pkg/$package"-[0-9]*.pkg.tar.zst
