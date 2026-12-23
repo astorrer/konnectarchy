@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.1
+
+Use plain action icons, square contact initials and square status indicators. Tighten the spacing between action rows.
+
 ## 1.6.0
 
 - Put the selected phone, charge level and connection details at the top. Group daily actions together and move Unpair to Settings.

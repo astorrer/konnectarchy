@@ -20,13 +20,11 @@ Item {
 
   readonly property real bodyW: iconSize * 0.52
   readonly property real bodyH: iconSize * 0.78
-  readonly property real radius: iconSize * 0.12
 
   Rectangle {
     id: body
     width: root.bodyW
     height: root.bodyH
-    radius: root.radius
     color: "transparent"
     border.color: root.color
     border.width: Math.max(1.5, root.iconSize * 0.08)
@@ -35,7 +33,6 @@ Item {
     Rectangle {
       width: parent.width * 0.38
       height: Math.max(1.5, root.iconSize * 0.06)
-      radius: height / 2
       color: root.color
       anchors.horizontalCenter: parent.horizontalCenter
       anchors.top: parent.top
@@ -44,10 +41,10 @@ Item {
   }
 
   BorderSurface {
+    radius: 0
     visible: root.badge
     width: Math.max(7, parent.width * 0.38)
     height: width
-    radius: width / 2
     color: root.badgeColor
     anchors.right: parent.right
     anchors.bottom: parent.bottom

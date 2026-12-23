@@ -497,7 +497,6 @@ ColumnLayout {
               Rectangle {
                 Layout.preferredWidth: Style.space(34)
                 Layout.preferredHeight: Style.space(34)
-                radius: width / 2
                 color: Style.selectedFillFor(root.foreground, Commons.Color.accent)
                 Text {
                   textFormat: Text.PlainText
@@ -514,7 +513,6 @@ ColumnLayout {
                   anchors.top: parent.top
                   width: Style.space(8)
                   height: width
-                  radius: width / 2
                   color: root.foreground
                 }
               }

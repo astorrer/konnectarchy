@@ -1425,7 +1425,7 @@ Ui.Panel {
     hasCursor: highlighted
     bordered: false
     foreground: root.foreground
-    implicitHeight: Math.max(Style.space(compact ? 42 : 68), content.implicitHeight + Style.space(14))
+    implicitHeight: Math.max(Style.space(compact ? 42 : 56), content.implicitHeight + Style.space(14))
     color: hasCursor ? root.selectedFill : (compact ? root.softFill : "transparent")
     MouseArea {
       anchors.fill: parent
@@ -1442,19 +1442,12 @@ Ui.Panel {
       rowSpacing: Style.space(4)
       horizontalItemAlignment: Grid.AlignHCenter
       verticalItemAlignment: Grid.AlignVCenter
-      Rectangle {
-        width: shortcut.compact ? Style.space(20) : Style.space(34)
-        height: width
-        radius: width / 2
-        color: shortcut.compact ? "transparent" : shortcut.hasCursor ? root.highlight : root.softFill
-        Text {
-          textFormat: Text.PlainText
-          anchors.centerIn: parent
-          text: shortcut.modelData.icon
-          color: shortcut.hasCursor && !shortcut.compact ? Commons.Color.popups.background : root.highlight
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.heading
-        }
+      Text {
+        textFormat: Text.PlainText
+        text: shortcut.modelData.icon
+        color: shortcut.hasCursor ? root.foreground : root.highlight
+        font.family: root.fontFamily
+        font.pixelSize: shortcut.compact ? Style.font.heading : Style.font.title
       }
       Text {
         textFormat: Text.PlainText
