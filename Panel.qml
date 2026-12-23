@@ -20,9 +20,6 @@ Ui.Panel {
   readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
   readonly property color dim: Qt.rgba(foreground.r, foreground.g, foreground.b, 0.72)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
-  readonly property color highlight: Qt.tint(foreground, Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.32))
-  readonly property color softFill: Qt.rgba(foreground.r, foreground.g, foreground.b, 0.085)
-  readonly property color selectedFill: bar ? Style.selectedFillFor(bar.foreground, Commons.Color.accent) : "transparent"
   readonly property var primary: connect.primary
   readonly property bool phoneLive: !!(primary && primary.paired && primary.reachable)
   readonly property color barIconColor: phoneLive ? (bar ? bar.foreground : foreground) : dim
@@ -36,6 +33,24 @@ Ui.Panel {
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   readonly property bool showBattery: setting("showBattery", false) === true
+
+  property int phraseIndex: 0
+  readonly property var livePhrases: Model.heroPhrases(primary, hideSmsNotifications)
+  readonly property string heroPhraseText: {
+    if (!connect.active) return strings.t("hero.off")
+    if (livePhrases.length > 0) return phraseText(livePhrases[phraseIndex % livePhrases.length])
+    if (connect.devices.length === 0) return strings.t("hero.empty")
+    return strings.t(primary && primary.paired ? "hero.away" : "hero.unpaired")
+  }
+
+  function phraseText(phrase) {
+    var text = phrase.count === undefined ? strings.t(phrase.key) : strings.tn(phrase.key, phrase.count)
+    // Phone names can contain "%1", so fill every placeholder in one pass.
+    return text.replace(/%([12])/g, function(match, n) {
+      var value = phrase.args[n - 1]
+      return typeof value === "number" ? Commons.I18n.formatNumber(value) : String(value)
+    })
+  }
 
   property int settingIndex: 0
   property bool peek: false
@@ -203,7 +218,8 @@ Ui.Panel {
     if (view === "sms") return smsView.currentItem()
     if (view === "notifications") return notifyView.currentItem()
     if (focusSection === "setup") return setupButton
-    if (focusSection === "header") return header
+    if (focusSection === "header") return hero
+    if (focusSection === "footer") return footer
     if (focusSection === "devices" && deviceRepeater) return deviceRepeater.itemAt(deviceIndex)
     if (focusSection === "settings") {
       if (settingIndex === 0) return badgeRow
@@ -308,6 +324,8 @@ Ui.Panel {
       var next = Model.moveActionIndex(actions, actionIndex, dx, dy)
       if (next < 0) {
         focusSection = "devices"
+      } else if (dy > 0 && next === actionIndex) {
+        focusSection = "footer"
       } else {
         actionIndex = next
       }
@@ -326,8 +344,15 @@ Ui.Panel {
     }
     if (dy === 0) return
     if (focusSection === "setup") return
-    if (focusSection === "header") {
-      if (dy > 0 && connect.devices.length > 0) focusSection = "devices"
+    if (focusSection === "footer") {
+      if (dy < 0) {
+        if (actions.length > 0) {
+          focusSection = "actions"
+          actionIndex = actions.length - 1
+        } else focusSection = connect.devices.length > 0 ? "devices" : "header"
+      }
+    } else if (focusSection === "header") {
+      if (dy > 0 && connect.active) focusSection = connect.devices.length > 0 ? "devices" : "footer"
     } else if (focusSection === "devices") {
       if (dy < 0) {
         focusSection = "header"
@@ -335,7 +360,7 @@ Ui.Panel {
         focusSection = "actions"
         actionIndex = 0
       } else {
-        deviceIndex = Math.max(0, Math.min(connect.devices.length - 1, deviceIndex + dy))
+        focusSection = "footer"
       }
     }
     scrollCursorIntoView()
@@ -375,6 +400,10 @@ Ui.Panel {
       else if (settingIndex === 6) openTailnet()
       else if (settingIndex === 7 && canUnpair) requestUnpair(selectedDevice)
       else bumpRefresh(1)
+      return
+    }
+    if (focusSection === "footer") {
+      openSettings()
       return
     }
     if (focusSection === "header") {
@@ -702,21 +731,56 @@ Ui.Panel {
             width: panelFlick.width
             spacing: Style.space(12)
 
+          Ui.PanelHero {
+            id: hero
+            visible: connect.installed && root.view === "main"
+            width: parent.width
+            title: "Konnectarchy"
+            meta: root.heroPhraseText
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+            iconOpacity: connect.active ? 1.0 : 0.5
+            iconComponent: Component {
+              ConnectIcon {
+                iconSize: Style.font.display
+                color: root.phoneLive ? root.foreground : root.dim
+              }
+            }
+            trailingControl: Component {
+              Ui.ToggleSwitch {
+                id: powerSwitch
+                checked: connect.active
+                busy: connect.busy
+                hasCursor: root.headerHasCursor
+                foreground: root.foreground
+                onHovered: function(on) {
+                  if (!on) return
+                  root.cursorActive = true
+                  root.focusSection = "header"
+                }
+                onToggled: connect.toggleRunning()
+                Ui.PanelToolTip {
+                  visible: powerSwitch.containsMouse
+                  text: root.toggleHint
+                  fontFamily: root.fontFamily
+                }
+              }
+            }
+          }
+
           RowLayout {
-            id: header
-            visible: connect.installed
+            visible: connect.installed && root.view !== "main"
             width: parent.width
             spacing: Style.space(8)
 
             Ui.PanelActionButton {
-              visible: root.view !== "main"
               iconText: "󰁍"
               tooltipText: strings.t("back")
               onClicked: root.goBack()
             }
             Text {
               textFormat: Text.PlainText
-              text: root.view === "tailscale" ? "Tailscale" : root.view === "settings" ? strings.t("settings") : "KONNECTARCHY"
+              text: root.view === "tailscale" ? "Tailscale" : strings.t("settings")
               color: root.dim
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
@@ -743,33 +807,11 @@ Ui.Panel {
               }
             }
             Ui.PanelActionButton {
-              visible: root.view !== "settings"
+              visible: root.view === "tailscale"
               iconText: "󰑐"
               tooltipText: strings.t("refresh")
               foreground: root.foreground
-              onClicked: root.view === "tailscale" ? tailnet.refresh() : connect.refresh()
-            }
-            Ui.PanelActionButton {
-              visible: root.view === "main"
-              iconText: "󰒓"
-              tooltipText: strings.t("settings")
-              foreground: root.foreground
-              onClicked: root.openSettings()
-            }
-            Ui.ToggleSwitch {
-              id: powerSwitch
-              visible: root.view === "main"
-              checked: connect.active
-              busy: connect.busy
-              hasCursor: root.headerHasCursor
-              foreground: root.foreground
-              onHovered: function(on) { if (on && root.view === "main") root.focusSection = "header" }
-              onToggled: connect.toggleRunning()
-              Ui.PanelToolTip {
-                visible: powerSwitch.containsMouse
-                text: root.toggleHint
-                fontFamily: root.fontFamily
-              }
+              onClicked: tailnet.refresh()
             }
           }
 
@@ -807,6 +849,13 @@ Ui.Panel {
             width: parent.width
             spacing: Style.space(10)
 
+            Ui.PanelSeparator { foreground: root.foreground }
+            Ui.PanelSectionHeader {
+              text: strings.t("section.devices")
+              foreground: root.foreground
+              fontFamily: root.fontFamily
+            }
+
             Text {
               textFormat: Text.PlainText
               visible: connect.devices.length === 0
@@ -841,6 +890,12 @@ Ui.Panel {
             Ui.PanelSeparator {
               visible: root.mediaActions.length > 0
               foreground: root.foreground
+            }
+            Ui.PanelSectionHeader {
+              visible: root.mediaActions.length > 0
+              text: strings.t("section.playing")
+              foreground: root.foreground
+              fontFamily: root.fontFamily
             }
             Column {
               id: player
@@ -899,7 +954,7 @@ Ui.Panel {
                       font.family: root.fontFamily
                       font.pixelSize: Style.font.caption
                       font.underline: true
-                      color: switchSource.containsMouse ? root.foreground : root.highlight
+                      color: switchSource.containsMouse ? root.foreground : root.dim
                       elide: Text.ElideRight
                       MouseArea {
                         id: switchSource
@@ -938,7 +993,7 @@ Ui.Panel {
                     tooltipText: modelData.label
                     enabled: !!player.track.player
                     hasCursor: root.cursorActive && root.focusSection === "actions" && root.actionIndex === modelData.index
-                    foreground: modelData.id === "media-toggle" ? root.highlight : root.foreground
+                    foreground: root.foreground
                     fontSize: Style.font.heading
                     onClicked: root.runAction(modelData)
                     onHovered: function(on) { if (on) root.setActionCursor(modelData.index) }
@@ -965,7 +1020,6 @@ Ui.Panel {
                   step: 10000
                   integer: true
                   enabled: !!player.track.canSeek && !!player.track.player
-                  fillColor: root.highlight
                   property string startedOn: ""
                   onDraggingChanged: if (dragging) startedOn = player.sourceKey
                   onReleased: function(value) {
@@ -1020,20 +1074,19 @@ Ui.Panel {
             }
 
             Ui.PanelSeparator {
-              visible: root.mediaActions.length > 0
+              visible: root.actions.length > 0
               foreground: root.foreground
             }
             Row {
               id: inboxGrid
               visible: root.inboxActions.length > 0
               width: parent.width
-              spacing: Style.space(8)
+              spacing: Style.space(6)
               Repeater {
                 id: inboxRepeater
                 model: root.inboxActions
-                ActionTile {
-                  compact: true
-                  width: (inboxGrid.width - inboxGrid.spacing) / 2
+                ActionButton {
+                  width: Math.floor((inboxGrid.width - inboxGrid.spacing) / 2)
                 }
               }
             }
@@ -1043,11 +1096,12 @@ Ui.Panel {
               readonly property int columns: Model.kindColumns("tool", root.toolActions.length)
               visible: root.toolActions.length > 0
               width: parent.width
-              spacing: Style.space(7)
+              spacing: Style.space(6)
               Repeater {
                 id: toolRepeater
                 model: root.toolActions
-                ActionTile {
+                ActionButton {
+                  compact: true
                   readonly property int rowSize: Math.min(toolRow.columns,
                     root.toolActions.length - Math.floor(index / toolRow.columns) * toolRow.columns)
                   width: rowSize > 0 ? Math.max(0, Math.floor((toolRow.width - toolRow.spacing * (rowSize - 1)) / rowSize)) : 0
@@ -1127,27 +1181,50 @@ Ui.Panel {
               Repeater {
                 id: choiceRepeater
                 model: root.choiceActions
-                Ui.Button {
-                  required property var modelData
-                  required property int index
-                  width: choiceGrid.columns === 1 ? choiceGrid.width : (choiceGrid.width - choiceGrid.columnSpacing) / 2
-                  iconText: modelData.icon
-                  text: modelData.label
-                  bordered: true
-                  fontFamily: root.fontFamily
-                  foreground: root.foreground
-                  hasCursor: root.cursorActive && root.focusSection === "actions" && root.actionIndex === modelData.index
-                  onClicked: root.runAction(modelData)
-                  onHovered: function(on) {
-                    if (!on) return
-                    root.cursorActive = true
-                    root.focusSection = "actions"
-                    root.actionIndex = modelData.index
-                  }
+                ActionButton {
+                  width: choiceGrid.columns === 1 ? choiceGrid.width : Math.floor((choiceGrid.width - choiceGrid.columnSpacing) / 2)
                 }
               }
             }
 
+            RowLayout {
+              id: footer
+              width: parent.width
+              spacing: Style.space(4)
+              Text {
+                textFormat: Text.PlainText
+                text: "Konnectarchy " + Model.PLUGIN_VERSION
+                color: root.dim
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.caption
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: root.openProject()
+                }
+              }
+              Item { Layout.fillWidth: true }
+              Ui.PanelActionButton {
+                iconText: "󰑐"
+                tooltipText: strings.t("refresh")
+                foreground: root.foreground
+                fontFamily: root.fontFamily
+                onClicked: connect.refresh()
+              }
+              Ui.PanelActionButton {
+                iconText: "󰒓"
+                tooltipText: strings.t("settings")
+                foreground: root.foreground
+                fontFamily: root.fontFamily
+                hasCursor: root.cursorActive && root.focusSection === "footer"
+                onClicked: root.openSettings()
+                onHovered: function(on) {
+                  if (!on) return
+                  root.cursorActive = true
+                  root.focusSection = "footer"
+                }
+              }
+            }
           }
 
           TailnetView {
@@ -1306,6 +1383,32 @@ Ui.Panel {
     }
   }
 
+  Timer {
+    interval: 2800
+    running: root.opened && root.view === "main" && root.livePhrases.length > 1
+    repeat: true
+    onTriggered: phraseSwap.restart()
+  }
+
+  SequentialAnimation {
+    id: phraseSwap
+    NumberAnimation {
+      target: hero
+      property: "metaOpacity"
+      to: 0
+      duration: Style.duration(120)
+      easing.type: Easing.OutCubic
+    }
+    ScriptAction { script: root.phraseIndex = (root.phraseIndex + 1) % Math.max(1, root.livePhrases.length) }
+    NumberAnimation {
+      target: hero
+      property: "metaOpacity"
+      to: 1
+      duration: Style.duration(180)
+      easing.type: Easing.OutCubic
+    }
+  }
+
   component SettingsRow: Ui.CursorSurface {
     id: row
     required property int position
@@ -1431,134 +1534,90 @@ Ui.Panel {
     id: deviceRow
     required property var device
     required property int rowIndex
-    readonly property bool live: device.paired && device.reachable
     readonly property bool selected: root.deviceIndex === rowIndex
-    readonly property bool battery: Model.hasBattery(device)
-    readonly property color energy: battery && device.battery <= 15 && !device.charging ? root.urgent : root.highlight
+    readonly property bool lowBattery: Model.hasBattery(device) && device.battery <= 15 && !device.charging
     hasCursor: root.cursorActive && root.focusSection === "devices" && selected
-    current: selected && connect.devices.length > 1
     foreground: root.foreground
-    implicitHeight: summary.implicitHeight + Style.space(20)
+    implicitHeight: deviceInner.implicitHeight + Style.spacing.rowPaddingX
 
     MouseArea {
       anchors.fill: parent
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
+      onEntered: if (deviceRow.selected) root.setDeviceCursor(deviceRow.rowIndex)
       onClicked: {
         if (deviceRow.selected) connect.openKdeConnect()
         else root.setDeviceCursor(deviceRow.rowIndex)
       }
     }
 
-    ColumnLayout {
-      id: summary
-      anchors.centerIn: parent
-      width: parent.width - Style.space(20)
+    RowLayout {
+      id: deviceInner
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      anchors.leftMargin: Style.space(10)
+      anchors.rightMargin: Style.space(10)
       spacing: Style.space(10)
-      RowLayout {
+
+      Text {
+        textFormat: Text.PlainText
+        text: Model.typeIcon(deviceRow.device.type)
+        color: deviceRow.device.reachable ? root.foreground : root.dim
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.heading
+      }
+
+      ColumnLayout {
         Layout.fillWidth: true
-        spacing: Style.space(12)
-        ConnectIcon {
-          iconSize: Style.space(36)
-          color: deviceRow.live ? root.foreground : root.dim
-          badge: deviceRow.live
-          badgeColor: deviceRow.energy
-        }
-        ColumnLayout {
+        spacing: Style.space(1)
+        Text {
+          textFormat: Text.PlainText
+          text: deviceRow.device.name
+          color: root.foreground
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.body
+          elide: Text.ElideRight
           Layout.fillWidth: true
-          spacing: Style.space(3)
-          Text {
-            textFormat: Text.PlainText
-            text: deviceRow.device.name
-            color: root.foreground
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.heading
-            font.bold: true
-            elide: Text.ElideRight
-            Layout.fillWidth: true
-          }
-          Text {
-            textFormat: Text.PlainText
-            text: deviceRow.live
-              ? [strings.t("connected"), deviceRow.device.networkType, deviceRow.device.charging ? strings.t("charging") : ""].filter(Boolean).join(" · ")
-              : Model.deviceMeta(deviceRow.device, root.hideSmsNotifications)
-            color: deviceRow.device.pairRequestedByPeer ? root.urgent : root.dim
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.caption
-            elide: Text.ElideRight
-            Layout.fillWidth: true
-          }
         }
         Text {
           textFormat: Text.PlainText
-          visible: deviceRow.battery
-          text: visible ? Commons.I18n.formatNumber(deviceRow.device.battery) + "%" : ""
-          color: deviceRow.energy
+          text: Model.deviceMeta(deviceRow.device, root.hideSmsNotifications)
+          color: deviceRow.device.pairRequestedByPeer || deviceRow.lowBattery ? root.urgent : root.dim
           font.family: root.fontFamily
-          font.pixelSize: Style.space(25)
-          font.bold: true
+          font.pixelSize: Style.font.caption
+          elide: Text.ElideRight
+          Layout.fillWidth: true
         }
       }
-      Rectangle {
-        visible: deviceRow.battery
-        Layout.fillWidth: true
-        implicitHeight: Style.space(5)
-        radius: height / 2
-        color: root.softFill
-        Rectangle {
-          height: parent.height
-          width: parent.width * (deviceRow.battery ? deviceRow.device.battery / 100 : 0)
-          radius: parent.radius
-          color: deviceRow.energy
-        }
+
+      Text {
+        textFormat: Text.PlainText
+        visible: deviceRow.selected && connect.devices.length > 1
+        text: "󰄬"
+        color: root.foreground
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.body
       }
     }
   }
 
-  component ActionTile: Ui.CursorSurface {
-    id: shortcut
+  component ActionButton: Ui.Button {
     required property var modelData
     required property int index
     property bool compact: false
-    readonly property bool highlighted: root.cursorActive && root.focusSection === "actions" && root.actionIndex === modelData.index
-    hasCursor: highlighted
-    bordered: false
+    iconText: modelData.icon
+    text: modelData.id === "browse" ? strings.t("files.browse")
+      : modelData.id === "file" ? strings.t("files.send")
+      : modelData.id === "compose" ? strings.t("compose") : modelData.label
+    fontSize: compact ? Style.font.caption : Style.font.body
+    iconSize: compact ? Style.font.title : Style.font.icon
+    horizontalPadding: compact ? Style.space(4) : Style.spacing.controlPaddingX
+    bordered: true
+    fontFamily: root.fontFamily
     foreground: root.foreground
-    implicitHeight: Math.max(Style.space(compact ? 42 : 56), content.implicitHeight + Style.space(14))
-    color: hasCursor ? root.selectedFill : (compact ? root.softFill : "transparent")
-    MouseArea {
-      anchors.fill: parent
-      hoverEnabled: true
-      cursorShape: Qt.PointingHandCursor
-      onEntered: root.setActionCursor(shortcut.modelData.index)
-      onClicked: root.runAction(shortcut.modelData)
-    }
-    Grid {
-      id: content
-      anchors.centerIn: parent
-      columns: shortcut.compact ? 2 : 1
-      columnSpacing: Style.space(8)
-      rowSpacing: Style.space(4)
-      horizontalItemAlignment: Grid.AlignHCenter
-      verticalItemAlignment: Grid.AlignVCenter
-      Text {
-        textFormat: Text.PlainText
-        text: shortcut.modelData.icon
-        color: shortcut.hasCursor ? root.foreground : root.highlight
-        font.family: root.fontFamily
-        font.pixelSize: shortcut.compact ? Style.font.heading : Style.font.title
-      }
-      Text {
-        textFormat: Text.PlainText
-        text: shortcut.modelData.id === "browse" ? strings.t("files.browse")
-          : shortcut.modelData.id === "file" ? strings.t("files.send")
-          : shortcut.modelData.id === "compose" ? strings.t("compose") : shortcut.modelData.label
-        width: Math.min(implicitWidth, Math.max(0, shortcut.width - Style.space(shortcut.compact ? 40 : 8)))
-        elide: Text.ElideRight
-        color: root.foreground
-        font.family: root.fontFamily
-        font.pixelSize: shortcut.compact ? Style.font.body : Style.font.bodySmall
-      }
-    }
+    hasCursor: root.cursorActive && root.focusSection === "actions" && root.actionIndex === modelData.index
+    onClicked: root.runAction(modelData)
+    onHovered: function(on) { if (on) root.setActionCursor(modelData.index) }
   }
 }

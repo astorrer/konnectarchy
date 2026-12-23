@@ -20,6 +20,7 @@ For names in SMS: KDE Connect → this computer → **Contacts**. Grant permissi
 
 - Left click opens the panel. Right click refreshes. Middle click pings the phone.
 - Click a phone to select it. Click the selected phone to open KDE Connect. With the device row highlighted, Left and Right switch devices and Down moves to actions.
+- The line under the title rotates through battery, notification and network status while a phone is connected.
 - Select **Preview notifications** to see up to three recent alerts with reply and dismiss actions when supported. Closing the panel, leaving the home screen or changing devices hides previews.
 - **New text** starts a message directly. In Messages, press `/` to search names, phone numbers and the latest text in each conversation. Use Up and Down to choose a match, Enter to open it, or Esc to clear the search.
 - The open inbox listens for conversation changes and reads updated summaries from KDE Connect’s local cache. A burst can contain multiple messages in one thread. Press `r` to fetch the thread again.
@@ -39,7 +40,7 @@ Keys inside the panel:
 - Enter activates. Esc goes back.
 - `n` notifications · `m` messages · `d` dismiss · `y` copy code or link · `p` ping · `f` ring · `c` clipboard · `s` send files · `b` browse phone · `t` play/pause · `[` previous · `]` next · `r` refresh · `,` settings
 
-From the home screen, `w` starts a text, `v` toggles previews, `+` and `-` change volume by five points, and `<` and `>` seek ten seconds. The gear opens settings, where you can unpair the selected device or click the version to open the project page.
+From the home screen, `w` starts a text, `v` toggles previews, `+` and `-` change volume by five points, and `<` and `>` seek ten seconds. The gear at the bottom opens settings, where you can unpair the selected device or click the version to open the project page.
 
 ## Files and phone storage
 

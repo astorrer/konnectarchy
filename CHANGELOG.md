@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.2
+
+Restore the Omarchy-style home panel: the hero with rotating status messages, section headings, compact device rows and bordered buttons. Refresh and Settings move to the footer, which the arrow keys can reach. Correct the tablet icon.
+
 ## 1.7.1
 
 Compact Settings into a single list with separate sections for preferences, integrations and unpairing.

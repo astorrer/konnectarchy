@@ -1,4 +1,4 @@
-var PLUGIN_VERSION = "1.7.1"
+var PLUGIN_VERSION = "1.7.2"
 var PROJECT_URL = "https://github.com/astorrer/konnectarchy"
 
 function scrollFlickToItem(flick, item, margin) {
@@ -31,7 +31,7 @@ function parseStatus(raw) {
 
 function typeIcon(type) {
   var value = String(type || "").toLowerCase()
-  if (value === "tablet") return "󰓹"
+  if (value === "tablet") return "󰓶"
   if (value === "desktop" || value === "laptop") return "󰌢"
   if (value === "tv") return "󰠹"
   return "󰄜"
@@ -60,6 +60,22 @@ function deviceMeta(device, hideSms) {
   var notes = notificationBadgeCount(device, hideSms)
   if (notes > 0) parts.push(notes === 1 ? "1 notification" : notes + " notifications")
   return parts.length ? parts.join(" · ") : "Connected"
+}
+
+// Lines for the panel hero, as catalog keys so the panel can translate them.
+function heroPhrases(device, hideSms) {
+  if (!device || !device.paired || !device.reachable) return []
+  var name = String(device.name || "").trim().split(/\s+/)[0] || "Phone"
+  var phrases = []
+  if (hasBattery(device)) {
+    var level = device.charging ? "charging" : device.battery <= 15 ? "low" : device.battery >= 90 ? "full" : "battery"
+    phrases.push({ key: "hero." + level, args: [name, device.battery] })
+  }
+  var notes = notificationBadgeCount(device, hideSms)
+  phrases.push(notes > 0 ? { key: "hero.notes", count: notes, args: [notes] } : { key: "hero.quiet", args: [] })
+  if (device.networkType) phrases.push({ key: "hero.network", args: [String(device.networkType)] })
+  phrases.push({ key: "hero.ready", args: [name] })
+  return phrases
 }
 
 // Keep support output safe to share. Never serialize the device or raw errors.
