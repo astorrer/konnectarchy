@@ -60,6 +60,7 @@ Item {
   }
 
   signal noticesUpdated()
+  signal inboxUpdated(string deviceId)
   signal devicesUpdated(string previousId)
   property string detailDeviceId: ""
   property int selectedIndex: 0
@@ -101,6 +102,8 @@ Item {
     devices = parsed.devices || []
     devicesUpdated(previous ? previous.id : "")
     if (parsed.notificationsChanged) noticesUpdated()
+    if (detailDeviceId && Array.isArray(parsed.inboxesChanged) && parsed.inboxesChanged.includes(detailDeviceId))
+      inboxUpdated(detailDeviceId)
     statusError = String(parsed.error || "")
   }
 
@@ -144,6 +147,14 @@ Item {
   function accept(id) { runAction(["accept", id], "Accepting…") }
   function reject(id) { runAction(["reject", id], "Declining…") }
   function sendClipboard(id) { runAction(["send-clipboard", id], "Sending clipboard…") }
+  function adjustMedia(id, key, value, player) {
+    // Wheel input should leave only the most recent pending value for each control.
+    _actionQueue = _actionQueue.filter(function(job) {
+      return job.args[0] !== "media-set" || job.args[1] !== id || job.args[2] !== key
+    })
+    runAction(["media-set", id, key, String(value), String(player || "")], "")
+  }
+
   function mediaAction(id, action) { runAction(["media-action", id, action], "") }
 
   function openKdeConnect() {
@@ -193,6 +204,11 @@ Item {
   function loadConversations(id) {
     if (!id) return
     runSms("conversations", ["conversations", id])
+  }
+
+  function syncInbox(id) {
+    if (!_smsQueue.some(function(job) { return job.kind === "inbox-cache" }))
+      runSms("inbox-cache", ["inbox-cache", id])
   }
 
   function loadContacts(id) {
@@ -478,7 +494,14 @@ Item {
         if (err.toLowerCase().indexOf("timeout") === -1) root.lastError = err
       } else {
         root.lastError = ""
-        if (kind === "conversations") root.conversations = parsed.conversations || []
+        if (kind === "inbox-cache") {
+          root.conversations = parsed.conversations || []
+          if (root.smsDeviceId === smsProcess._deviceId && root.smsThreadId !== null) {
+            var latest = root.conversations.find(function(row) { return String(row.threadId) === String(root.smsThreadId) })
+            if (latest && !root.messages.some(function(row) { return row.id === latest.id }))
+              root.mergeMessages([latest])
+          }
+        } else if (kind === "conversations") root.conversations = parsed.conversations || []
         else if (kind === "contacts") root.contacts = parsed.contacts || []
         else if (kind === "notifications") root.notifications = parsed.notifications || []
         else if (kind === "thread") root.messages = parsed.messages || []

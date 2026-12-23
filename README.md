@@ -2,7 +2,7 @@
 
 Pair a phone to the Omarchy bar over the KDE Connect protocol. Notifications, SMS, media, ping, ring, clipboard, and file share live in the panel. Pairing still uses `kdeconnectd`.
 
-![Konnectarchy panel](panel.png)
+![Konnectarchy home and searchable inbox, rendered with sample data](panel.png)
 
 ## Install
 
@@ -19,13 +19,16 @@ For names in SMS: KDE Connect → this computer → **Contacts**. Grant permissi
 ## Use
 
 - Left click opens the panel. Right click refreshes. Middle click pings the phone.
-- Click the phone in the panel to open the KDE Connect app.
+- Click a phone to select it. Click the selected phone to open KDE Connect. With the device row highlighted, Left and Right switch devices and Down moves to actions.
+- Select **Preview notifications** to see up to three recent alerts with reply and dismiss actions when supported. Closing the panel, leaving the home screen or changing devices hides previews.
+- **New text** starts a message directly. In Messages, press `/` to search names, phone numbers and the latest text in each conversation. Use Up and Down to choose a match, Enter to open it, or Esc to clear the search.
+- The open inbox listens for conversation changes and reads updated summaries from KDE Connect’s local cache. A burst can contain multiple messages in one thread. Press `r` to fetch the thread again.
 - Picture messages show a thumbnail; other attachments show as a chip.
 - New message looks up names from synced contacts. You can still type a number.
 - 2FA codes and http(s) links get a copy chip. They are copied, never opened.
 - Notifications, messages, ping, ring, clipboard, and file share are in the panel.
 - In Notifications, dismiss one with the row button or `d`. Dismiss all stays at the top.
-- When the phone is playing something, Now playing shows the track with previous, play/pause, and next. It hides when idle.
+- The player shows the current track and transport buttons. Drag the timeline to seek, use the volume slider, or click the switch icon to cycle through available players. Controls depend on the phone app.
 - Desktop popups from KDE Connect still appear. The panel keeps the ones that are still on the phone.
 
 Keys inside the panel:
@@ -34,7 +37,7 @@ Keys inside the panel:
 - Enter activates. Esc goes back.
 - `n` notifications · `m` messages · `d` dismiss · `y` copy code or link · `p` ping · `f` ring · `c` clipboard · `s` send files · `b` browse phone · `t` play/pause · `[` previous · `]` next · `r` refresh · `,` settings
 
-The version in the footer opens the project page.
+From the home screen, `w` starts a text, `v` toggles previews, `+` and `-` change volume by five points, and `<` and `>` seek ten seconds. The gear opens settings, where you can unpair the selected device or click the version to open the project page.
 
 ## Files and phone storage
 
@@ -59,6 +62,7 @@ Use these commands in a terminal or as the command for an Omarchy keybinding. Th
 ```sh
 omarchy shell io.github.astorrer.konnectarchy toggle
 omarchy shell io.github.astorrer.konnectarchy messages
+omarchy shell io.github.astorrer.konnectarchy compose
 omarchy shell io.github.astorrer.konnectarchy notifications
 omarchy shell io.github.astorrer.konnectarchy browseFiles
 omarchy shell io.github.astorrer.konnectarchy openSettings

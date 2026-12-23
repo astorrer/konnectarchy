@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.0
+
+- Put the selected phone, charge level and connection details at the top. Group daily actions together and move Unpair to Settings.
+- Preview three notifications on demand with inline reply and dismiss shortcuts. Previews close when you leave the panel or change devices.
+- Compose directly from the panel, search the SMS inbox, and update the open inbox from KDE Connect conversation events.
+- Show media progress and volume with draggable controls, keyboard shortcuts and player switching.
+
 ## 1.5.0
 
 - Browse phone storage from the panel or the optional Folio sidebar. Send selected files directly from Folio's Share menu.

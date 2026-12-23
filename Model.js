@@ -1,4 +1,4 @@
-var PLUGIN_VERSION = "1.5.0"
+var PLUGIN_VERSION = "1.6.0"
 var PROJECT_URL = "https://github.com/astorrer/konnectarchy"
 
 function scrollFlickToItem(flick, item, margin) {
@@ -105,7 +105,7 @@ function notificationBadgeCount(device, hideSms) {
 }
 
 function mediaState(device) {
-  if (!device || !device.media || device.media.hasMedia !== true) return null
+  if (!device || !device.media || (!device.media.hasMedia && !(device.media.players || []).length)) return null
   return device.media
 }
 
@@ -130,7 +130,7 @@ function actionRows(device, hideSms) {
   } else if (!device.paired) {
     rows = [{ id: "pair", label: "Request pairing", icon: "󰌹", kind: "choice" }]
   } else if (!device.reachable) {
-    rows = [{ id: "unpair", label: "Unpair", icon: "󰌺", kind: "danger" }]
+    return []
   } else {
     var notifyLabel = "Notifications"
     var count = notificationBadgeCount(device, hideSms)
@@ -141,12 +141,12 @@ function actionRows(device, hideSms) {
       { id: "ping", label: "Ping", icon: "󰐷", kind: "tool" },
       { id: "ring", label: "Ring", icon: "󰂜", kind: "tool" },
       { id: "clipboard", label: "Clipboard", icon: "󰅌", kind: "tool" },
-      { id: "file", label: "File", icon: "󰈔", kind: "tool" },
-      { id: "unpair", label: "Unpair", icon: "󰌺", kind: "danger" }
+      { id: "file", label: "Send files", icon: "󰈔", kind: "tool" }
     ]
     if (device.hasStorage) {
-      rows.splice(rows.length - 1, 0, { id: "browse", label: "Browse", icon: "󰉋", kind: "tool" })
+      rows.push({ id: "browse", label: "Browse", icon: "󰉋", kind: "tool" })
     }
+    if (device.hasSms) rows.push({ id: "compose", label: "New text", icon: "󰏫", kind: "tool" })
     var media = mediaState(device)
     if (media) {
       rows.unshift(
@@ -247,27 +247,16 @@ function moveActionIndex(actions, current, dx, dy) {
   return i
 }
 
-function heroPhrases(device, hideSms) {
-  if (!device || !device.paired || !device.reachable) return []
-  var name = String(device.name || "the phone")
-  var short = name.split(" ")[0] || name
-  var phrases = []
-  var battery = device.battery
-  var charging = device.charging === true
-  if (typeof battery === "number" && battery >= 0) {
-    if (charging) phrases.push(short + " is sipping wall power at " + battery + "%")
-    else if (battery <= 12) phrases.push(short + " is running on fumes · " + battery + "%")
-    else if (battery >= 90) phrases.push(short + " is topped up at " + battery + "%")
-    else phrases.push(short + " is wandering at " + battery + "%")
-  }
-  var n = notificationBadgeCount(device, hideSms)
-  if (n > 0)
-    phrases.push(n === 1 ? "One note is waiting in the pocket" : n + " notes waiting in the pocket")
-  else phrases.push("Inbox is quiet. For now.")
-  var net = String(device.networkType || "")
-  if (net) phrases.push("On " + net + ", still in range")
-  phrases.push("Ready to ping " + short)
-  return phrases
+function mediaTime(ms) {
+  var seconds = Math.floor(Math.max(0, Number(ms) || 0) / 1000)
+  var minutes = Math.floor(seconds / 60)
+  return (minutes >= 60 ? Math.floor(minutes / 60) + ":" + String(minutes % 60).padStart(2, "0") : minutes)
+    + ":" + String(seconds % 60).padStart(2, "0")
+}
+
+function nextPlayer(media) {
+  var players = media && media.players || []
+  return players.length ? players[(players.indexOf(media.player) + 1) % players.length] : ""
 }
 
 function looksLikePhone(text) {
@@ -363,6 +352,25 @@ function filterContacts(contacts, query) {
     if (hit) rows.push(contact)
   }
   return rows
+}
+
+function filterConversations(rows, query) {
+  var text = String(query || "").trim().toLowerCase()
+  if (!text) return rows
+  var digits = /^[+()0-9 .-]+$/.test(text) ? text.replace(/\D/g, "") : ""
+  return rows.filter(function(row) {
+    if (conversationTitle(row).toLowerCase().includes(text) || previewText(row).toLowerCase().includes(text)) return true
+    return !!digits && (row.addresses || []).some(function(number) {
+      return String(number).replace(/\D/g, "").includes(digits)
+    })
+  })
+}
+
+function initials(row) {
+  var title = conversationTitle(row).trim()
+  if (!title || looksLikePhone(title)) return "󰀄"
+  var words = title.split(/\s+/)
+  return (Array.from(words[0])[0] + (words.length > 1 ? Array.from(words[words.length - 1])[0] : "")).toUpperCase()
 }
 
 function conversationTitle(conversation) {

@@ -22,7 +22,7 @@ from .devices import (
     cmd_unpair,
 )
 from .files import cmd_browse, cmd_folio
-from .media import cmd_media, cmd_media_action
+from .media import cmd_media, cmd_media_action, cmd_media_set
 from .notifications import (
     cmd_notification_dismiss,
     cmd_notification_reply,
@@ -31,6 +31,7 @@ from .notifications import (
 from .sms import (
     cmd_conversation,
     cmd_conversations,
+    cmd_inbox_cache,
     cmd_sms_app,
     cmd_sms_reply,
     cmd_sms_send,
@@ -55,6 +56,7 @@ COMMANDS = {
     "share-text": cmd_share_text,
     "send-clipboard": cmd_send_clipboard,
     "conversations": cmd_conversations,
+    "inbox-cache": cmd_inbox_cache,
     "conversation": cmd_conversation,
     "sms-reply": cmd_sms_reply,
     "sms-send": cmd_sms_send,
@@ -65,6 +67,7 @@ COMMANDS = {
     "notification-reply": cmd_notification_reply,
     "media": cmd_media,
     "media-action": cmd_media_action,
+    "media-set": cmd_media_set,
     "autostart": cmd_autostart,
 }
 

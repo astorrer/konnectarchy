@@ -2,6 +2,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import connectlib.devices as devices
@@ -88,6 +89,31 @@ class MediaTest(unittest.TestCase):
         media.send_action = lambda bus, device_id, action: sent.append(action)
         media.cmd_media_action(args)
         return sent
+
+    def test_media_properties(self):
+        self._patch(props())
+        devices.require_device = lambda device_id: (None, device_id)
+        with patch.object(media, "call") as call:
+            for key, raw, expected in (("volume", "70", 70), ("position", "180", 180), ("player", "player2", "player2")):
+                media.cmd_media_set(["d", key, raw, "player1"])
+                self.assertEqual(call.call_args.args[2:4], (media.PROPS_IFACE, "Set"))
+                self.assertEqual(call.call_args.args[4].unpack(), (media.MPRIS_IFACE, key, expected))
+
+    def test_media_rejects_bad_or_stale_controls(self):
+        self._patch(props())
+        devices.require_device = lambda device_id: (None, device_id)
+        with patch.object(media, "call") as call:
+            for key, value, player in (
+                ("volume", "101", "player1"), ("volume", "-1", "player1"),
+                ("player", "missing", "player1"), ("position", "201", "player1"),
+                ("volume", "50", "player2"), ("position", "invalid", "player1"),
+            ):
+                with self.assertRaises(SystemExit):
+                    media.cmd_media_set(["d", key, value, player])
+            self._patch(props(canSeek=False))
+            with self.assertRaises(SystemExit):
+                media.cmd_media_set(["d", "position", "50", "player1"])
+            call.assert_not_called()
 
     def test_action_mapping(self):
         for word, mpris in (

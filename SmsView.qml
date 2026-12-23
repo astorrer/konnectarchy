@@ -28,12 +28,14 @@ ColumnLayout {
   property int _lastConvCount: 0
   property string copiedHint: ""
 
-  readonly property var conversations: service ? (service.conversations || []) : []
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+  readonly property var allConversations: service ? (service.conversations || []) : []
+  readonly property var conversations: Model.filterConversations(allConversations, search.text)
   readonly property var messages: service ? (service.messages || []) : []
   readonly property bool loading: service ? service.smsLoading === true : false
   readonly property string deviceId: device ? String(device.id || "") : ""
   readonly property bool composing: page === "compose" || page === "thread"
-  readonly property bool editorFocused: toField.activeFocus || draftField.activeFocus
+  readonly property bool editorFocused: search.activeFocus || toField.activeFocus || draftField.activeFocus
   readonly property int inboxToolStart: conversations.length
   readonly property bool inboxToolsFocused: page === "inbox" && listIndex >= inboxToolStart
   readonly property var contactMatches: Model.filterContacts(service ? service.contacts : [], composeTo)
@@ -43,7 +45,13 @@ ColumnLayout {
 
   spacing: Style.space(10)
 
+  function focusSearch() {
+    search.forceActiveFocus()
+    search.selectAll()
+  }
+
   function openInbox() {
+    search.clear()
     page = "inbox"
     thread = null
     listIndex = 0
@@ -94,7 +102,7 @@ ColumnLayout {
   }
 
   function openExistingCompose(phones) {
-    var existing = Model.findConversationForPhones(conversations, phones)
+    var existing = Model.findConversationForPhones(allConversations, phones)
     if (!existing) return false
     var pending = String(draft || "")
     openThread(existing)
@@ -272,7 +280,7 @@ ColumnLayout {
       if (page === "compose") {
         var number = String(composeNumber || composeTo || "").trim()
         if (number === "" || (!composeNumber && !Model.looksLikePhone(number))) return
-        var existing = Model.findConversationForPhones(conversations, [number])
+        var existing = Model.findConversationForPhones(allConversations, [number])
         if (existing) openThread(existing)
         else {
           service.smsSend(deviceId, number, text)
@@ -353,6 +361,45 @@ ColumnLayout {
     }
   }
 
+  RowLayout {
+    visible: root.page === "inbox"
+    Layout.fillWidth: true
+    spacing: Style.space(6)
+    TextField {
+      id: search
+      Layout.fillWidth: true
+      foreground: root.foreground
+      placeholderText: strings.t("search")
+      maximumLength: 128
+      onTextChanged: {
+        root.listIndex = 0
+        root._lastConvCount = root.conversations.length
+        root.scrollToTop()
+      }
+      onAccepted: {
+        if (root.conversations[root.listIndex]) root.openThread(root.conversations[root.listIndex])
+      }
+      Keys.onPressed: function(event) {
+        if (event.key === Qt.Key_Escape) {
+          event.accepted = true
+          clear()
+          root.releaseEditor()
+        } else if (event.key === Qt.Key_Down || event.key === Qt.Key_Up) {
+          event.accepted = true
+          root.listIndex = Math.max(0, Math.min(root.conversations.length - 1,
+            root.listIndex + (event.key === Qt.Key_Down ? 1 : -1)))
+          root.scrollCursorIntoView()
+        }
+      }
+    }
+    PanelActionButton {
+      iconText: "󰅖"
+      tooltipText: strings.t("search.clear")
+      visible: search.text.length > 0
+      onClicked: { search.clear(); search.forceActiveFocus() }
+    }
+  }
+
   PanelSeparator {
     Layout.fillWidth: true
     foreground: root.foreground
@@ -414,7 +461,7 @@ ColumnLayout {
           textFormat: Text.PlainText
           visible: !root.loading && root.conversations.length === 0
           width: parent.width
-          text: "No conversations yet. SMS needs to be enabled in KDE Connect on the phone."
+          text: search.text.trim() ? strings.t("search.empty") : "No conversations yet. SMS needs to be enabled in KDE Connect on the phone."
           color: root.dim
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
@@ -447,6 +494,30 @@ ColumnLayout {
               anchors.leftMargin: Style.space(10)
               anchors.rightMargin: Style.space(10)
               spacing: Style.space(8)
+              Rectangle {
+                Layout.preferredWidth: Style.space(34)
+                Layout.preferredHeight: Style.space(34)
+                radius: width / 2
+                color: Style.selectedFillFor(root.foreground, Commons.Color.accent)
+                Text {
+                  textFormat: Text.PlainText
+                  anchors.centerIn: parent
+                  text: Model.initials(convRow.modelData)
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                  font.bold: true
+                  color: root.foreground
+                }
+                Rectangle {
+                  visible: convRow.modelData.read === 0
+                  anchors.right: parent.right
+                  anchors.top: parent.top
+                  width: Style.space(8)
+                  height: width
+                  radius: width / 2
+                  color: root.foreground
+                }
+              }
               ColumnLayout {
                 Layout.fillWidth: true
                 spacing: Style.space(1)
@@ -455,6 +526,7 @@ ColumnLayout {
                   Text {
                     textFormat: Text.PlainText
                     text: Model.conversationTitle(convRow.modelData)
+                    font.bold: convRow.modelData.read === 0
                     color: root.foreground
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.body

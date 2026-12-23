@@ -53,6 +53,11 @@ watch.cmd_watch([])
                     )
                 self.assertEqual(read(), {"running": True, "notificationsChanged": True})
                 self.assertFalse(select.select([proc.stdout], [], [], 0.8)[0])
+                bus.emit_signal(
+                    None, "/modules/kdeconnect/devices/test", NAME + ".device.conversations",
+                    "conversationUpdated", GLib.Variant("(s)", ("private message",)),
+                )
+                self.assertEqual(read(), {"running": True, "notificationsChanged": False, "inboxesChanged": ["test"]})
                 proc.stdin.write(b"refresh\n")
                 self.assertFalse(read()["notificationsChanged"])
                 ownership("ReleaseName", "(s)", (NAME,))

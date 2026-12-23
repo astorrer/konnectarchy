@@ -111,6 +111,12 @@ def collect_thread(bus, device_id: str, thread_id: int, start: int = 0, end: int
     return rows
 
 
+def cmd_inbox_cache(args: list[str]) -> None:
+    # Reading the cache avoids a request -> update -> request loop.
+    bus, device_id = require_device(args[0] if args else "")
+    emit({"ok": True, "conversations": active_conversations(bus, device_id)})
+
+
 def cmd_conversations(args: list[str]) -> None:
     bus, device_id = require_device(args[0] if args else "")
     try:

@@ -2,6 +2,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import connectlib.sms as sms
@@ -46,6 +47,15 @@ class SmsTest(unittest.TestCase):
 
     def tearDown(self):
         sms.call, sms.load_contacts = self._orig
+
+    def test_inbox_event_reads_cache_without_requesting_another_sync(self):
+        with patch.object(sms, "require_device", return_value=("bus", "dev")), \
+                patch.object(sms, "active_conversations", return_value=[]) as cache, \
+                patch.object(sms, "call") as call, patch.object(sms, "emit") as emit:
+            sms.cmd_inbox_cache(["dev"])
+            cache.assert_called_once_with("bus", "dev")
+            call.assert_not_called()
+            emit.assert_called_once_with({"ok": True, "conversations": []})
 
     def test_conversations_row_cap(self):
         rows_in = [tuple_message(i, thread_id=i) for i in range(sms.MAX_CONVERSATIONS + 40)]

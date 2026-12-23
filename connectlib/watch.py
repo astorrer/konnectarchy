@@ -6,7 +6,8 @@ import sys
 
 from gi.repository import Gio, GLib
 
-from .bus import BUS_NAME, DAEMON_PATH, session_bus
+from . import bound
+from .bus import BUS_NAME, CONV_IFACE, DAEMON_PATH, session_bus
 from .daemon import status_payload
 from .util import emit
 
@@ -16,6 +17,7 @@ def cmd_watch(_args: list[str]) -> None:
     loop = GLib.MainLoop()
     pending = False
     notices = False
+    inboxes: set[str] = set()
 
     def snapshot():
         nonlocal pending, notices
@@ -24,6 +26,9 @@ def cmd_watch(_args: list[str]) -> None:
             payload = status_payload()
             payload["notificationsChanged"] = notices
             notices = False
+            if inboxes:
+                payload["inboxesChanged"] = sorted(inboxes)
+                inboxes.clear()
             emit(payload)
             sys.stdout.flush()
         except Exception:
@@ -45,6 +50,9 @@ def cmd_watch(_args: list[str]) -> None:
             return
         if member.lower() in ("positionchanged", "seeked"):
             return
+        if interface == CONV_IFACE and member in ("conversationCreated", "conversationUpdated", "conversationRemoved"):
+            if len(inboxes) < bound.MAX_DEVICES:
+                inboxes.add(bound.ident(path.rsplit("/", 1)[-1]))
         if "/notifications" in path or ".notifications" in interface:
             notices = True
         schedule()
