@@ -82,13 +82,9 @@ Diagnostics reports the plugin version, monitor and daemon state, refresh interv
 
 ## Settings
 
-Open from the gear in the panel:
+Open the gear to adjust the notification badge, hide the bar icon when disconnected, hide SMS notices, show battery on horizontal bars, or change the refresh interval (3–120 seconds, default 60).
 
-- Fallback refresh interval (60 seconds by default, 3–120 seconds)
-- Show battery on the bar (off by default, horizontal bars only)
-- Hide when away
-- Badge the bar
-- Hide SMS notices (on by default)
+Folio and Tailscale appear together below these preferences. **Unpair selected device** appears separately when the selected device is paired.
 
 Omarchy runs one status monitor across all displays while the plugin is enabled. It listens for KDE Connect changes on the local session bus, groups events over 600 ms and periodically checks for missed updates. The notification list updates while you read it. Each display keeps its own inbox and draft state.
 

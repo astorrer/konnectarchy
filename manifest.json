@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.astorrer.konnectarchy",
   "name": "Konnectarchy",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "author": "Aaron Storrer",
   "license": "MIT",
   "description": "Phone connect for the Omarchy bar. Pair with KDE Connect over your local network or Tailscale. Send texts, read notifications, control media, share the clipboard, browse phone storage and send files from Folio.",
@@ -37,7 +37,7 @@
       {
         "key": "hideWhenDisconnected",
         "type": "boolean",
-        "label": "Hide when away",
+        "label": "Hide when disconnected",
         "defaultValue": false
       },
       {
@@ -49,7 +49,7 @@
       {
         "key": "badgeNotifications",
         "type": "boolean",
-        "label": "Badge the bar",
+        "label": "Show notification badge",
         "defaultValue": true
       },
       {

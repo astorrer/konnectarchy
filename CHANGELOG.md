@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.1
+
+Compact Settings into a single list with separate sections for preferences, integrations and unpairing.
+
 ## 1.7.0
 
 - Add or remove individual Tailscale peer addresses in Settings. Each change requires confirmation.

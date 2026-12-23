@@ -1,4 +1,4 @@
-var PLUGIN_VERSION = "1.7.0"
+var PLUGIN_VERSION = "1.7.1"
 var PROJECT_URL = "https://github.com/astorrer/konnectarchy"
 
 function scrollFlickToItem(flick, item, margin) {

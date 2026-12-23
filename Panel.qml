@@ -729,7 +729,21 @@ Ui.Panel {
                 onClicked: root.openProject()
               }
             }
+            Text {
+              visible: root.view === "settings"
+              textFormat: Text.PlainText
+              text: "Konnectarchy " + Model.PLUGIN_VERSION
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.caption
+              color: root.dim
+              MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.openProject()
+              }
+            }
             Ui.PanelActionButton {
+              visible: root.view !== "settings"
               iconText: "󰑐"
               tooltipText: strings.t("refresh")
               foreground: root.foreground
@@ -744,7 +758,7 @@ Ui.Panel {
             }
             Ui.ToggleSwitch {
               id: powerSwitch
-              visible: root.view !== "tailscale"
+              visible: root.view === "main"
               checked: connect.active
               busy: connect.busy
               hasCursor: root.headerHasCursor
@@ -1148,80 +1162,32 @@ Ui.Panel {
           Column {
             visible: connect.installed && root.view === "settings"
             width: parent.width
-            spacing: Style.space(10)
+            spacing: Style.space(3)
 
-            Ui.Toggle {
+            SettingsRow {
               id: badgeRow
-              width: parent.width
-              label: "Badge the bar"
-              titleSize: Style.font.body
+              position: 0
+              label: strings.t("settings.badge")
               checked: root.badgeNotifications
-              foreground: root.foreground
-              fontFamily: root.fontFamily
-              hasCursor: root.cursorActive && root.focusSection === "settings" && root.settingIndex === 0
-              onClicked: root.persistSettings({ badgeNotifications: !root.badgeNotifications })
-              onHovered: function(on) {
-                if (!on) return
-                root.cursorActive = true
-                root.focusSection = "settings"
-                root.settingIndex = 0
-              }
             }
-
-            Ui.Toggle {
+            SettingsRow {
               id: hideRow
-              width: parent.width
-              label: "Hide when away"
-              titleSize: Style.font.body
+              position: 1
+              label: strings.t("settings.hide")
               checked: root.hideWhenDisconnected
-              foreground: root.foreground
-              fontFamily: root.fontFamily
-              hasCursor: root.cursorActive && root.focusSection === "settings" && root.settingIndex === 1
-              onClicked: root.persistSettings({ hideWhenDisconnected: !root.hideWhenDisconnected })
-              onHovered: function(on) {
-                if (!on) return
-                root.cursorActive = true
-                root.focusSection = "settings"
-                root.settingIndex = 1
-              }
             }
-
-            Ui.Toggle {
+            SettingsRow {
               id: hideSmsRow
-              width: parent.width
-              label: "Hide SMS notices"
-              titleSize: Style.font.body
+              position: 2
+              label: strings.t("settings.sms")
               checked: root.hideSmsNotifications
-              foreground: root.foreground
-              fontFamily: root.fontFamily
-              hasCursor: root.cursorActive && root.focusSection === "settings" && root.settingIndex === 2
-              onClicked: root.persistSettings({ hideSmsNotifications: !root.hideSmsNotifications })
-              onHovered: function(on) {
-                if (!on) return
-                root.cursorActive = true
-                root.focusSection = "settings"
-                root.settingIndex = 2
-              }
             }
-
-            Ui.Toggle {
+            SettingsRow {
               id: batteryRow
-              width: parent.width
+              position: 3
               label: strings.t("settings.battery")
-              titleSize: Style.font.body
               checked: root.showBattery
-              foreground: root.foreground
-              fontFamily: root.fontFamily
-              hasCursor: root.cursorActive && root.focusSection === "settings" && root.settingIndex === 3
-              onClicked: root.persistSettings({ showBattery: !root.showBattery })
-              onHovered: function(on) {
-                if (!on) return
-                root.cursorActive = true
-                root.focusSection = "settings"
-                root.settingIndex = 3
-              }
             }
-
             Ui.CursorSurface {
               id: intervalRow
               width: parent.width
@@ -1266,25 +1232,14 @@ Ui.Panel {
               }
             }
 
-            Ui.Toggle {
+            Ui.PanelSeparator { foreground: root.foreground }
+            SettingsRow {
               id: folioRow
-              width: parent.width
+              position: 5
               label: strings.t("settings.folio")
-              titleSize: Style.font.body
               checked: connect.folioInstalled
               enabled: !connect.folioBusy
-              foreground: root.foreground
-              fontFamily: root.fontFamily
-              hasCursor: root.cursorActive && root.focusSection === "settings" && root.settingIndex === 5
-              onClicked: connect.configureFolio(false)
-              onHovered: function(on) {
-                if (!on) return
-                root.cursorActive = true
-                root.focusSection = "settings"
-                root.settingIndex = 5
-              }
             }
-
             Text {
               textFormat: Text.PlainText
               width: parent.width
@@ -1296,37 +1251,20 @@ Ui.Panel {
               wrapMode: Text.WordWrap
             }
 
-            Ui.Button {
+            SettingsRow {
               id: tailnetRow
-              width: parent.width
-              text: strings.t("tailnet.settings")
-              foreground: root.foreground
-              hasCursor: root.focusSection === "settings" && root.settingIndex === 6
-              onClicked: root.openTailnet()
-              onHovered: function(on) { if (on) root.settingIndex = 6 }
+              position: 6
+              label: strings.t("tailnet.settings")
+              actionIcon: "󰅂"
             }
-            Ui.Button {
+            Ui.PanelSeparator { visible: root.canUnpair; foreground: root.foreground }
+            SettingsRow {
               id: unpairRow
               visible: root.canUnpair
-              width: parent.width
-              iconText: "󰌺"
-              text: strings.t("unpair")
+              position: 7
+              label: strings.t("unpair")
+              actionIcon: "󰌺"
               foreground: root.urgent
-              hasCursor: root.focusSection === "settings" && root.settingIndex === 7
-              onClicked: root.requestUnpair(root.selectedDevice)
-              onHovered: function(on) { if (on) root.settingIndex = 7 }
-            }
-            Text {
-              textFormat: Text.PlainText
-              text: "Konnectarchy " + Model.PLUGIN_VERSION
-              font.family: root.fontFamily
-              font.pixelSize: Style.font.caption
-              color: root.dim
-              MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.openProject()
-              }
             }
           }
         }
@@ -1364,6 +1302,63 @@ Ui.Panel {
         fontFamily: root.fontFamily
         onCanceled: root.cancelUnpair()
         onConfirmed: root.confirmUnpair()
+      }
+    }
+  }
+
+  component SettingsRow: Ui.CursorSurface {
+    id: row
+    required property int position
+    required property string label
+    property bool checked: false
+    property string actionIcon: ""
+    width: parent.width
+    implicitHeight: Math.max(Style.space(36), controls.implicitHeight + Style.space(10))
+    foreground: root.foreground
+    hasCursor: root.cursorActive && root.focusSection === "settings" && root.settingIndex === position
+
+    RowLayout {
+      id: controls
+      anchors.centerIn: parent
+      width: parent.width - Style.space(20)
+      spacing: Style.space(8)
+      Text {
+        Layout.fillWidth: true
+        textFormat: Text.PlainText
+        text: row.label
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.body
+        color: row.foreground
+        elide: Text.ElideRight
+      }
+      Ui.ToggleSwitch {
+        visible: row.actionIcon === ""
+        checked: row.checked
+        interactive: false
+        foreground: row.foreground
+      }
+      Text {
+        visible: row.actionIcon !== ""
+        textFormat: Text.PlainText
+        text: row.actionIcon
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.body
+        color: row.foreground
+      }
+    }
+    MouseArea {
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      function selectRow() {
+        root.cursorActive = true
+        root.focusSection = "settings"
+        root.settingIndex = row.position
+      }
+      onEntered: selectRow()
+      onClicked: {
+        selectRow()
+        root.activateCursor()
       }
     }
   }
