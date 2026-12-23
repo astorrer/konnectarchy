@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.3
+
+Remove the leading playback icon. Click the underlined player name beneath the track title to switch sources.
+
 ## 1.6.2
 
 Restore round notification and unread dots while keeping the action icons plain and contact initials square.

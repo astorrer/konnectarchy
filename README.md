@@ -28,7 +28,7 @@ For names in SMS: KDE Connect → this computer → **Contacts**. Grant permissi
 - 2FA codes and http(s) links get a copy chip. They are copied, never opened.
 - Notifications, messages, ping, ring, clipboard, and file share are in the panel.
 - In Notifications, dismiss one with the row button or `d`. Dismiss all stays at the top.
-- The player shows the current track and transport buttons. Drag the timeline to seek, use the volume slider, or click the switch icon to cycle through available players. Controls depend on the phone app.
+- The player shows the current track and transport buttons. Drag the timeline to seek, use the volume slider, or click the underlined player name to cycle through available players. Controls depend on the phone app.
 - Desktop popups from KDE Connect still appear. The panel keeps the ones that are still on the phone.
 
 Keys inside the panel:

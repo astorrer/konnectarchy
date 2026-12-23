@@ -791,6 +791,7 @@ Ui.Panel {
               width: parent.width
               spacing: Style.space(3)
               readonly property var track: root.mediaState || ({})
+              readonly property bool canSwitch: (track.players || []).length > 1 || (!track.player && !!Model.nextPlayer(track))
               readonly property int durationMs: Math.max(0, track.length || 0)
               property real elapsed: 0
               property int pendingVolume: -1
@@ -815,12 +816,6 @@ Ui.Panel {
               RowLayout {
                 width: parent.width
                 spacing: Style.space(6)
-                Ui.PanelActionButton {
-                  iconText: (player.track.players || []).length > 1 ? "󰒟" : "󰝚"
-                  tooltipText: strings.t("player.next")
-                  enabled: (player.track.players || []).length > 1 || (!player.track.player && !!Model.nextPlayer(player.track))
-                  onClicked: root.setMedia("player", Model.nextPlayer(player.track))
-                }
                 ColumnLayout {
                   Layout.fillWidth: true
                   spacing: Style.space(2)
@@ -834,15 +829,47 @@ Ui.Panel {
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                   }
-                  Text {
-                    textFormat: Text.PlainText
-                    text: Model.mediaMeta(player.track) || player.track.player || ""
-                    visible: !!text && text !== player.track.title
-                    font.family: root.fontFamily
-                    font.pixelSize: Style.font.caption
-                    color: root.dim
-                    elide: Text.ElideRight
+                  RowLayout {
                     Layout.fillWidth: true
+                    spacing: Style.space(6)
+                    visible: player.canSwitch || (!!metadata.text && metadata.text !== player.track.title)
+                    Text {
+                      id: sourceName
+                      textFormat: Text.PlainText
+                      visible: player.canSwitch
+                      text: player.track.player || Model.nextPlayer(player.track)
+                      Layout.maximumWidth: metadata.visible ? parent.width * 0.4 : parent.width
+                      font.family: root.fontFamily
+                      font.pixelSize: Style.font.caption
+                      font.underline: true
+                      color: switchSource.containsMouse ? root.foreground : root.highlight
+                      elide: Text.ElideRight
+                      MouseArea {
+                        id: switchSource
+                        anchors.fill: parent
+                        anchors.topMargin: -Style.space(3)
+                        anchors.bottomMargin: -Style.space(5)
+                        cursorShape: Qt.PointingHandCursor
+                        hoverEnabled: true
+                        onClicked: root.setMedia("player", Model.nextPlayer(player.track))
+                      }
+                      Ui.PanelToolTip {
+                        visible: switchSource.containsMouse
+                        text: strings.t("player.next")
+                      }
+                    }
+                    Text {
+                      id: metadata
+                      textFormat: Text.PlainText
+                      text: Model.mediaMeta(player.track) || (!player.canSwitch && player.track.title ? player.track.player : "") || ""
+                      visible: !!text && text !== player.track.title
+                      font.family: root.fontFamily
+                      font.pixelSize: Style.font.caption
+                      color: root.dim
+                      elide: Text.ElideRight
+                      Layout.fillWidth: true
+                    }
+                    Item { visible: !metadata.visible; Layout.fillWidth: true }
                   }
                 }
                 Repeater {
