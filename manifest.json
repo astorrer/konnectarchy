@@ -2,23 +2,25 @@
   "schemaVersion": 1,
   "id": "io.github.astorrer.konnectarchy",
   "name": "Konnectarchy",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "author": "Aaron Storrer",
   "license": "MIT",
-  "description": "Phone connect for the Omarchy bar. Pair a phone over the KDE Connect protocol, then ping, ring, share files, send the clipboard, control media, read notifications, and read or send SMS.",
-  "kinds": ["bar-widget"],
+  "description": "Phone connect for the Omarchy bar. Pair a phone over the KDE Connect protocol, then ping, ring, share files from Folio, browse phone storage, send the clipboard, control media, read notifications, and read or send SMS.",
+  "kinds": ["bar-widget", "service"],
   "entryPoints": {
-    "barWidget": "Panel.qml"
+    "barWidget": "Panel.qml",
+    "service": "Monitor.qml"
   },
   "barWidget": {
     "displayName": "Konnectarchy",
-    "description": "Phone battery, pairing, ping, ring, clipboard, file share, media control, notifications, and SMS.",
+    "description": "Phone battery, pairing, ping, ring, clipboard, Folio file sharing, phone storage, media control, notifications, and SMS.",
     "category": "Network",
     "allowMultiple": false,
     "defaultSection": "right",
     "defaults": {
-      "refreshIntervalSec": 8,
+      "refreshIntervalSec": 60,
       "hideWhenDisconnected": false,
+      "showBattery": false,
       "badgeNotifications": true,
       "hideSmsNotifications": true
     },
@@ -30,12 +32,18 @@
         "min": 3,
         "max": 120,
         "step": 1,
-        "defaultValue": 8
+        "defaultValue": 60
       },
       {
         "key": "hideWhenDisconnected",
         "type": "boolean",
         "label": "Hide when away",
+        "defaultValue": false
+      },
+      {
+        "key": "showBattery",
+        "type": "boolean",
+        "label": "Show battery on the bar",
         "defaultValue": false
       },
       {

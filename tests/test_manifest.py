@@ -32,6 +32,18 @@ class ManifestTest(unittest.TestCase):
             self.assertNotIn("..", rel)
             self.assertTrue((ROOT / rel).is_file(), rel)
 
+    def test_shared_monitor_and_settings(self):
+        self.assertIn("service", self.manifest["kinds"])
+        self.assertEqual(self.manifest["entryPoints"]["service"], "Monitor.qml")
+        widget = self.manifest["barWidget"]
+        self.assertEqual(widget["defaults"], {s["key"]: s["defaultValue"] for s in widget["schema"]})
+
+    def test_plain_text(self):
+        for path in ROOT.glob("*.qml"):
+            source = path.read_text(encoding="utf-8")
+            for match in re.finditer(r"^( *)Text \{\n(.*?)^\1\}", source, re.M | re.S):
+                self.assertIn("textFormat: Text.PlainText", match[2], path.name)
+
     def test_default_section(self):
         section = self.manifest.get("barWidget", {}).get("defaultSection")
         if section is not None:

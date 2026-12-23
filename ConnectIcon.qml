@@ -1,15 +1,16 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 Item {
   id: root
 
   property real iconSize: Style.font.icon
-  property color color: Color.foreground
+  property color color: Commons.Color.foreground
   property bool dimmed: false
   property bool badge: false
-  property color badgeColor: Color.urgent
+  property color badgeColor: Commons.Color.urgent
 
   width: iconSize
   height: iconSize
@@ -50,6 +51,6 @@ Item {
     color: root.badgeColor
     anchors.right: parent.right
     anchors.bottom: parent.bottom
-    borderSpec: Border.flat(Color.popups.background, 1)
+    borderSpec: Border.flat(Commons.Color.popups.background, 1)
   }
 }

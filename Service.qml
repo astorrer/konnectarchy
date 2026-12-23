@@ -1,7 +1,6 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import qs.Commons
 import "Model.js" as Model
 
 Item {
@@ -23,16 +22,19 @@ Item {
   property bool smsHasMore: true
   property string smsDeviceId: ""
   property var smsThreadId: null
-  property bool refreshing: false
   property string actionStatus: ""
   property string lastError: ""
+  property string statusError: ""
+  property bool folioInstalled: false
+  property string folioResult: ""
+  readonly property bool folioBusy: folioProcess.running
   property string daemonPath: ""
 
   property int _desired: -1
   readonly property bool active: _desired === -1 ? running : (_desired === 1)
   readonly property var primary: Model.primaryDevice(devices)
-  readonly property bool busy: statusProcess.running || actionProcess.running || pickerProcess.running || smsProcess.running || settleTimer.running
-  readonly property int refreshIntervalSec: intSetting("refreshIntervalSec", 8, 3, 120)
+  readonly property bool busy: refreshing || actionProcess.running || pickerProcess.running || smsProcess.running || settleTimer.running
+  readonly property int refreshIntervalSec: intSetting("refreshIntervalSec", 60, 3, 120)
   readonly property string helperPath: decodeURIComponent(Qt.resolvedUrl("connect.py").toString().replace(/^file:\/\//, ""))
   readonly property string setupPath: decodeURIComponent(Qt.resolvedUrl("setup.sh").toString().replace(/^file:\/\//, ""))
 
@@ -54,20 +56,40 @@ Item {
   }
 
   function helper(args) {
-    return ["python3", helperPath].concat(args)
+    return ["/usr/bin/python3", helperPath].concat(args)
   }
 
+  signal noticesUpdated()
+  signal devicesUpdated(string previousId)
+  property string detailDeviceId: ""
+  property int selectedIndex: 0
+
+  property var monitor: null
+  readonly property bool refreshing: !!monitor && monitor.refreshing
+
   function refresh() {
-    if (statusProcess.running || helperPath === "") return
-    refreshing = true
-    statusProcess.command = helper(["status"])
-    statusProcess.running = true
+    if (monitor) monitor.refresh()
+  }
+
+  function attachMonitor() {
+    if (!monitor) return
+    monitor.refreshIntervalSec = refreshIntervalSec
+    if (monitor.latest) applyStatus(monitor.latest)
+  }
+
+  onMonitorChanged: attachMonitor()
+  onRefreshIntervalSecChanged: if (monitor) monitor.refreshIntervalSec = refreshIntervalSec
+
+  Connections {
+    target: root.monitor
+    function onSnapshot(raw) { root.applyStatus(raw) }
+    function onFailed() { root.statusError = "Lost KDE Connect status monitor" }
   }
 
   function applyStatus(raw) {
     var parsed = Model.parseStatus(raw)
-    if (!parsed.ok && parsed.lastError) {
-      lastError = parsed.lastError
+    if (!parsed.ok) {
+      statusError = parsed.lastError || parsed.error || "Status failed"
       return
     }
     installed = parsed.installed === true
@@ -75,9 +97,11 @@ Item {
     if (_desired !== -1 && running === (_desired === 1)) _desired = -1
     announcedName = String(parsed.announcedName || "")
     daemonPath = String(parsed.daemonPath || "")
+    var previous = devices[selectedIndex]
     devices = parsed.devices || []
-    if (parsed.error) lastError = String(parsed.error)
-    else lastError = ""
+    devicesUpdated(previous ? previous.id : "")
+    if (parsed.notificationsChanged) noticesUpdated()
+    statusError = String(parsed.error || "")
   }
 
   function runAction(args, label) {
@@ -93,6 +117,7 @@ Item {
       actionStatus = label
       actionStatusTimer.restart()
     }
+    lastError = ""
     actionProcess.command = helper(args)
     actionProcess.running = true
   }
@@ -135,7 +160,20 @@ Item {
     actionStatusTimer.restart()
   }
 
+  function selectDetails(id) {
+    if (detailDeviceId === id) return
+    detailDeviceId = id
+    _smsQueue = []
+    conversations = []
+    contacts = []
+    notifications = []
+    messages = []
+    smsThreadId = null
+    smsDeviceId = ""
+  }
+
   function runSms(kind, args, seedMessages) {
+    if (args[1] !== detailDeviceId) return
     lastError = ""
     if (kind === "thread" && seedMessages) messages = seedMessages
     var job = { kind: kind, args: args, threadId: String(smsThreadId || "") }
@@ -145,6 +183,7 @@ Item {
       return
     }
     smsLoading = true
+    smsProcess._deviceId = args[1]
     smsProcess._kind = kind
     smsProcess._threadId = job.threadId
     smsProcess.command = helper(args)
@@ -238,6 +277,7 @@ Item {
 
   function loadNotifications(id) {
     if (!id) return
+    if (_smsQueue.some(function(job) { return job.kind === "notifications" && job.args[1] === id })) return
     runSms("notifications", ["notifications", id])
   }
 
@@ -273,11 +313,40 @@ Item {
     runAction(["notification-reply", id, String(nid), text], "Sending…")
   }
 
+  function configureFolio(checkOnly) {
+    if (folioProcess.running) return
+    folioResult = ""
+    folioProcess.mode = checkOnly ? "folio-status" : (folioInstalled ? "remove-folio" : "folio")
+    folioProcess.command = [setupPath, folioProcess.mode]
+    folioProcess.running = true
+  }
+
+  Process {
+    id: folioProcess
+    property string mode: ""
+    onExited: function(code) {
+      if (mode === "folio-status") root.folioInstalled = code === 0
+      else {
+        if (code === 0) root.folioInstalled = mode === "folio"
+        root.folioResult = code === 0 ? "folio.reload" : "folio.failure"
+      }
+    }
+  }
+
+  function browse(id) {
+    if (!id || browseProcess.running) return
+    lastError = ""
+    browseProcess.command = helper(["browse", id])
+    browseProcess.running = true
+  }
+
+  readonly property bool browsing: browseProcess.running
+
   function shareFile(id) {
     if (pickerProcess.running || !id) return
     pickerProcess.command = ["omarchy-file-select", "--title", "Send to phone", "--multiple"]
-    pickerProcess.running = true
     pickerProcess._deviceId = id
+    pickerProcess.running = true
   }
 
   function setup() {
@@ -287,15 +356,6 @@ Item {
     Quickshell.execDetached(["omarchy-launch-floating-terminal-with-presentation", setupPath])
     settleTimer.ticks = 0
     settleTimer.running = true
-  }
-
-  Timer {
-    id: refreshTimer
-    interval: root.refreshIntervalSec * 1000
-    repeat: true
-    running: true
-    triggeredOnStart: true
-    onTriggered: root.refresh()
   }
 
   Timer {
@@ -336,18 +396,6 @@ Item {
   }
 
   Process {
-    id: statusProcess
-    running: false
-    command: []
-    stdout: StdioCollector { id: statusStdout; waitForEnd: true }
-    stderr: StdioCollector { id: statusStderr; waitForEnd: true }
-    onExited: function() {
-      root.refreshing = false
-      root.applyStatus(statusStdout.text)
-    }
-  }
-
-  Process {
     id: actionProcess
     running: false
     command: []
@@ -381,24 +429,39 @@ Item {
   }
 
   Process {
+    id: browseProcess
+    stdout: StdioCollector { id: browseOutput; waitForEnd: true }
+    onExited: {
+      var result = Model.parseStatus(browseOutput.text)
+      if (!result.ok) root.lastError = result.error || result.lastError
+    }
+  }
+
+  Process {
     id: pickerProcess
     property string _deviceId: ""
     running: false
     command: []
     stdout: StdioCollector { id: pickerStdout; waitForEnd: true }
     onExited: function(code) {
-      if (code !== 0) return
-      var lines = String(pickerStdout.text || "").split("\n")
-      for (var i = 0; i < lines.length; i++) {
-        var path = lines[i].trim()
-        if (path !== "") root.runAction(["share-file", pickerProcess._deviceId, path], "Sending file…")
+      if (code === 1) return
+      if (code !== 0) {
+        root.lastError = "Could not open the file chooser."
+        return
       }
+      var paths = pickerStdout.text.split("\n").filter(function(path) { return path !== "" })
+      if (paths.length > 100 || paths.some(function(path) { return path[0] !== "/" })) {
+        root.lastError = "Choose up to 100 local files."
+        return
+      }
+      if (paths.length) root.runAction(["share-file", pickerProcess._deviceId].concat(paths), "Sending files…")
     }
   }
 
   Process {
     id: smsProcess
     property string _kind: ""
+    property string _deviceId: ""
     property string _threadId: ""
     running: false
     command: []
@@ -408,10 +471,12 @@ Item {
       var kind = smsProcess._kind
       var staleThread = (kind === "thread" || kind === "refresh" || kind === "older")
         && String(smsProcess._threadId || "") !== String(root.smsThreadId || "")
-      if (parsed && parsed.ok === false) {
+      if (smsProcess._deviceId !== root.detailDeviceId || staleThread) {
+        // Ignore replies from a previous phone or thread.
+      } else if (parsed && parsed.ok === false) {
         var err = String(parsed.error || parsed.lastError || "SMS failed")
         if (err.toLowerCase().indexOf("timeout") === -1) root.lastError = err
-      } else if (!staleThread) {
+      } else {
         root.lastError = ""
         if (kind === "conversations") root.conversations = parsed.conversations || []
         else if (kind === "contacts") root.contacts = parsed.contacts || []
@@ -426,10 +491,11 @@ Item {
       }
       if (root._smsQueue.length > 0) {
         var next = root._smsQueue.shift()
-        root.smsProcess._kind = next.kind
-        root.smsProcess._threadId = next.threadId || ""
-        root.smsProcess.command = root.helper(next.args)
-        root.smsProcess.running = true
+        smsProcess._deviceId = next.args[1]
+        smsProcess._kind = next.kind
+        smsProcess._threadId = next.threadId || ""
+        smsProcess.command = root.helper(next.args)
+        smsProcess.running = true
         return
       }
       root.smsLoading = false

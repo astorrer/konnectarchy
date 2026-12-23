@@ -2,12 +2,12 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Io
 import qs.Commons
-import qs.Ui
+import qs.Commons as Commons
+import qs.Ui as Ui
 import "Model.js" as Model
 
-Panel {
+Ui.Panel {
   id: root
   moduleName: "io.github.astorrer.konnectarchy"
   ipcTarget: "io.github.astorrer.konnectarchy"
@@ -16,12 +16,12 @@ Panel {
   readonly property bool hideWhenDisconnected: !!setting("hideWhenDisconnected", false)
   readonly property bool badgeNotifications: setting("badgeNotifications", true) !== false
   readonly property bool hideSmsNotifications: setting("hideSmsNotifications", true) !== false
-  readonly property color foreground: bar ? bar.foreground : Color.foreground
-  readonly property color urgent: bar ? bar.urgent : Color.urgent
+  readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
+  readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
   readonly property color dim: Qt.darker(foreground, 1.55)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
-  readonly property color hoverFill: bar ? Style.hoverFillFor(bar.foreground, Color.accent) : "transparent"
-  readonly property color selectedFill: bar ? Style.selectedFillFor(bar.foreground, Color.accent) : "transparent"
+  readonly property color hoverFill: bar ? Style.hoverFillFor(bar.foreground, Commons.Color.accent) : "transparent"
+  readonly property color selectedFill: bar ? Style.selectedFillFor(bar.foreground, Commons.Color.accent) : "transparent"
   readonly property var primary: connect.primary
   readonly property bool phoneLive: !!(primary && primary.paired && primary.reachable)
   readonly property color barIconColor: phoneLive ? (bar ? bar.foreground : foreground) : dim
@@ -32,6 +32,9 @@ Panel {
     return connect.devices[Math.max(0, Math.min(deviceIndex, connect.devices.length - 1))]
   }
   readonly property var actions: Model.actionRows(selectedDevice, hideSmsNotifications)
+
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+  readonly property bool showBattery: setting("showBattery", false) === true
 
   property int phraseIndex: 0
   property int settingIndex: 0
@@ -131,6 +134,7 @@ Panel {
   }
 
   function openSettings() {
+    connect.configureFolio(true)
     view = "settings"
     settingIndex = 0
     cursorActive = true
@@ -142,7 +146,7 @@ Panel {
   }
 
   function bumpRefresh(delta) {
-    var next = root.connect.refreshIntervalSec + delta
+    var next = connect.refreshIntervalSec + delta
     if (next < 3) next = 3
     if (next > 120) next = 120
     persistSettings({ refreshIntervalSec: next })
@@ -174,6 +178,8 @@ Panel {
       if (settingIndex === 0) return badgeRow
       if (settingIndex === 1) return hideRow
       if (settingIndex === 2) return hideSmsRow
+      if (settingIndex === 3) return batteryRow
+      if (settingIndex === 5) return folioRow
       return intervalRow
     }
     if (focusSection === "actions") {
@@ -207,7 +213,7 @@ Panel {
       return
     }
     if (view === "settings") {
-      if (dx !== 0 && settingIndex === 3) {
+      if (dx !== 0 && settingIndex === 4) {
         bumpRefresh(dx > 0 ? 1 : -1)
         return
       }
@@ -219,7 +225,7 @@ Panel {
         activateCursor()
         return
       }
-      settingIndex = Math.max(0, Math.min(3, settingIndex + dy))
+      settingIndex = Math.max(0, Math.min(5, settingIndex + dy))
       scrollCursorIntoView()
       return
     }
@@ -312,6 +318,8 @@ Panel {
       if (settingIndex === 0) persistSettings({ badgeNotifications: !root.badgeNotifications })
       else if (settingIndex === 1) persistSettings({ hideWhenDisconnected: !root.hideWhenDisconnected })
       else if (settingIndex === 2) persistSettings({ hideSmsNotifications: !root.hideSmsNotifications })
+      else if (settingIndex === 3) persistSettings({ showBattery: !root.showBattery })
+      else if (settingIndex === 5) connect.configureFolio(false)
       else bumpRefresh(1)
       return
     }
@@ -330,12 +338,14 @@ Panel {
     if (!action || !selectedDevice) return
     var id = selectedDevice.id
     if (action.id === "messages") {
+      connect.selectDetails(id)
       smsDevice = selectedDevice
       view = "sms"
       smsView.openInbox()
       return
     }
     if (action.id === "notifications") {
+      connect.selectDetails(id)
       smsDevice = selectedDevice
       view = "notifications"
       notifyView.openList()
@@ -347,6 +357,7 @@ Panel {
     else if (action.id === "media-toggle") connect.mediaAction(id, "toggle")
     else if (action.id === "media-next") connect.mediaAction(id, "next")
     else if (action.id === "clipboard") connect.sendClipboard(id)
+    else if (action.id === "browse") connect.browse(id)
     else if (action.id === "file") connect.shareFile(id)
     else if (action.id === "pair") connect.pair(id)
     else if (action.id === "unpair") requestUnpair(selectedDevice)
@@ -403,23 +414,63 @@ Panel {
   Service {
     id: connect
     settings: root.settings
+    monitor: root.bar && root.bar.shell && typeof root.bar.shell.serviceFor === "function"
+      ? root.bar.shell.serviceFor(root.moduleName) : null
+    selectedIndex: root.deviceIndex
+    onDevicesUpdated: function(previousId) {
+      root.deviceIndex = Model.deviceIndexFor(connect.devices, previousId)
+      if (root.view === "main") {
+        if (root.focusSection === "setup" && connect.installed) root.armCursor()
+        else root.ensureCursor()
+      }
+    }
+    onNoticesUpdated: {
+      if (root.opened && root.view === "notifications" && root.smsDevice && notifyView.page === "list")
+        connect.loadNotifications(root.smsDevice.id)
+    }
   }
 
-  IpcHandler {
+  function openInboxForPhone(action) {
+    if (!phoneLive) {
+      open()
+      return "No paired phone connected"
+    }
+    open()
+    deviceIndex = Model.deviceIndexFor(connect.devices, primary.id)
+    runAction({ id: action })
+    return "ok"
+  }
+
+  Commons.ShellIpc {
     target: root.ipcTarget
     function open(): void { root.open() }
     function close(): void { root.close() }
     function show(): void { root.open() }
     function hide(): void { root.close() }
     function toggle(): void { root.toggle() }
+    function openSettings(): void { root.open(); root.openSettings() }
+    function messages(): string { return root.openInboxForPhone("messages") }
+    function notifications(): string { return root.openInboxForPhone("notifications") }
+    function browseFiles(): string {
+      if (!root.phoneLive || !root.primary.hasStorage) return "Phone storage unavailable"
+      root.open()
+      root.deviceIndex = Model.deviceIndexFor(connect.devices, root.primary.id)
+      connect.browse(root.primary.id)
+      return "ok"
+    }
+    function diagnostics(): string {
+      return JSON.stringify(Model.diagnostics(connect, Model.PLUGIN_VERSION))
+    }
     function refresh(): string { connect.refresh(); return "ok" }
   }
 
-  BarIconButton {
+  Ui.BarIconButton {
     id: button
     anchors.fill: parent
     bar: root.bar
     tooltipText: "Konnectarchy"
+    labelText: root.showBattery && !button.vertical && Model.hasBattery(root.primary)
+      ? Commons.I18n.formatNumber(root.primary.battery) + "%" : ""
     iconComponent: Component {
       Item {
         ConnectIcon {
@@ -438,7 +489,7 @@ Panel {
     }
   }
 
-  KeyboardPanel {
+  Ui.KeyboardPanel {
     id: panel
     anchorItem: button
     owner: root
@@ -450,7 +501,7 @@ Panel {
       ? panel.fittedContentHeight(Style.space(560), Style.space(560))
       : panel.fittedContentHeight(column.implicitHeight, Style.space(560))
 
-    PanelKeyCatcher {
+    Ui.PanelKeyCatcher {
       id: keyCatcher
       anchors.fill: parent
       onMoveRequested: function(dx, dy) {
@@ -471,10 +522,10 @@ Panel {
         if (root.unpairConfirmOpen) return
         if (t === "r" || t === "R") {
           connect.refresh()
-          if (root.view === "notifications" && root.selectedDevice)
-            connect.loadNotifications(root.selectedDevice.id)
-          else if (root.view === "sms" && smsView.page === "inbox" && root.selectedDevice)
-            connect.loadConversations(root.selectedDevice.id)
+          if (root.view === "notifications" && root.smsDevice)
+            connect.loadNotifications(root.smsDevice.id)
+          else if (root.view === "sms" && smsView.page === "inbox" && root.smsDevice)
+            connect.loadConversations(root.smsDevice.id)
           else if (root.view === "sms" && smsView.page === "thread")
             connect.refreshThread()
         }
@@ -497,6 +548,10 @@ Panel {
           else if (root.view === "notifications") notifyView.copyPrimary()
         }
         else if (t === "c" || t === "C") { if (root.selectedDevice) connect.sendClipboard(root.selectedDevice.id) }
+        else if (t === "b" || t === "B") {
+          if (root.selectedDevice && root.selectedDevice.reachable && root.selectedDevice.paired && root.selectedDevice.hasStorage)
+            connect.browse(root.selectedDevice.id)
+        }
         else if (t === "s" || t === "S") { if (root.selectedDevice) connect.shareFile(root.selectedDevice.id) }
         else if (t === "i" || t === "I") connect.setup()
         else if (t === ",") root.openSettings()
@@ -576,7 +631,7 @@ Panel {
               root.focusSection = "header"
             }
 
-            PanelHero {
+            Ui.PanelHero {
               id: hero
               width: parent.width
               title: "Konnectarchy"
@@ -591,7 +646,7 @@ Panel {
                 }
               }
               trailingControl: Component {
-                ToggleSwitch {
+                Ui.ToggleSwitch {
                   id: powerSwitch
                   visible: connect.installed
                   checked: connect.active
@@ -601,7 +656,7 @@ Panel {
                   onHovered: function(on) { if (on) header.focusHero() }
                   onToggled: connect.toggleRunning()
 
-                  PanelToolTip {
+                  Ui.PanelToolTip {
                     visible: powerSwitch.containsMouse
                     text: root.toggleHint
                     fontFamily: hero.fontFamily
@@ -612,10 +667,12 @@ Panel {
           }
 
           Text {
-            visible: connect.actionStatus !== "" || connect.lastError !== ""
+            textFormat: Text.PlainText
+            visible: text !== ""
             width: parent.width
-            text: connect.actionStatus !== "" ? connect.actionStatus : connect.lastError
-            color: connect.lastError !== "" && connect.actionStatus === "" ? root.urgent : root.dim
+            text: connect.browsing ? strings.t("files.opening")
+              : connect.actionStatus || connect.lastError || connect.statusError
+            color: !connect.browsing && !connect.actionStatus && (connect.lastError || connect.statusError) ? root.urgent : root.dim
             font.family: root.fontFamily
             font.pixelSize: Style.font.bodySmall
             wrapMode: Text.WordWrap
@@ -632,13 +689,14 @@ Panel {
             width: parent.width
             spacing: Style.space(10)
 
-            PanelSectionHeader {
+            Ui.PanelSectionHeader {
               text: "DEVICES"
               foreground: root.foreground
               fontFamily: root.fontFamily
             }
 
             Text {
+              textFormat: Text.PlainText
               visible: connect.devices.length === 0
               width: parent.width
               text: "Open KDE Connect on your phone, same Wi-Fi."
@@ -668,7 +726,7 @@ Panel {
               }
             }
 
-            PanelSeparator {
+            Ui.PanelSeparator {
               visible: root.actions.length > 0
               foreground: root.foreground
             }
@@ -678,7 +736,7 @@ Panel {
               width: parent.width
               spacing: Style.space(8)
 
-              PanelSectionHeader {
+              Ui.PanelSectionHeader {
                 text: "NOW PLAYING"
                 foreground: root.foreground
                 fontFamily: root.fontFamily
@@ -715,7 +773,7 @@ Panel {
                 Repeater {
                   id: mediaRepeater
                   model: root.mediaActions
-                  Button {
+                  Ui.Button {
                     required property var modelData
                     required property int index
                     width: mediaRow.width > 0 && root.mediaActions.length > 0
@@ -760,7 +818,7 @@ Panel {
               Repeater {
                 id: inboxRepeater
                 model: root.inboxActions
-                Button {
+                Ui.Button {
                   required property var modelData
                   required property int index
                   width: inboxGrid.columns === 1 ? inboxGrid.width : (inboxGrid.width - inboxGrid.columnSpacing) / 2
@@ -781,22 +839,24 @@ Panel {
               }
             }
 
-            Row {
+            Flow {
               id: toolRow
+              readonly property int columns: Model.kindColumns("tool", root.toolActions.length)
               visible: root.toolActions.length > 0
               width: parent.width
               spacing: Style.space(6)
               Repeater {
                 id: toolRepeater
                 model: root.toolActions
-                Button {
+                Ui.Button {
                   required property var modelData
                   required property int index
-                  width: toolRow.width > 0 && root.toolActions.length > 0
-                    ? (toolRow.width - toolRow.spacing * (root.toolActions.length - 1)) / root.toolActions.length
-                    : 0
+                  readonly property int rowSize: Math.min(toolRow.columns,
+                    root.toolActions.length - Math.floor(index / toolRow.columns) * toolRow.columns)
+                  width: rowSize > 0 ? Math.max(0, Math.floor((toolRow.width - toolRow.spacing * (rowSize - 1)) / rowSize)) : 0
                   iconText: modelData.icon
-                  text: modelData.label
+                  text: modelData.id === "browse" ? strings.t("files.browse")
+                      : modelData.id === "file" ? strings.t("files.send") : modelData.label
                   fontSize: Style.font.caption
                   iconSize: Style.font.title
                   bordered: true
@@ -825,7 +885,7 @@ Panel {
               Repeater {
                 id: choiceRepeater
                 model: root.choiceActions
-                Button {
+                Ui.Button {
                   required property var modelData
                   required property int index
                   width: choiceGrid.columns === 1 ? choiceGrid.width : (choiceGrid.width - choiceGrid.columnSpacing) / 2
@@ -871,6 +931,7 @@ Panel {
                 anchors.right: parent.right
                 spacing: Style.space(8)
                 Text {
+                  textFormat: Text.PlainText
                   text: "Konnectarchy " + Model.PLUGIN_VERSION
                   color: root.dim
                   font.family: root.fontFamily
@@ -883,7 +944,7 @@ Panel {
                   }
                 }
                 Item { Layout.fillWidth: true }
-                PanelActionButton {
+                Ui.PanelActionButton {
                   iconText: "󰒓"
                   tooltipText: "Settings"
                   foreground: root.foreground
@@ -905,13 +966,13 @@ Panel {
             width: parent.width
             spacing: Style.space(10)
 
-            PanelSectionHeader {
+            Ui.PanelSectionHeader {
               text: "SETTINGS"
               foreground: root.foreground
               fontFamily: root.fontFamily
             }
 
-            Toggle {
+            Ui.Toggle {
               id: badgeRow
               width: parent.width
               label: "Badge the bar"
@@ -929,7 +990,7 @@ Panel {
               }
             }
 
-            Toggle {
+            Ui.Toggle {
               id: hideRow
               width: parent.width
               label: "Hide when away"
@@ -947,7 +1008,7 @@ Panel {
               }
             }
 
-            Toggle {
+            Ui.Toggle {
               id: hideSmsRow
               width: parent.width
               label: "Hide SMS notices"
@@ -965,16 +1026,34 @@ Panel {
               }
             }
 
-            CursorSurface {
+            Ui.Toggle {
+              id: batteryRow
+              width: parent.width
+              label: strings.t("settings.battery")
+              titleSize: Style.font.body
+              checked: root.showBattery
+              foreground: root.foreground
+              fontFamily: root.fontFamily
+              hasCursor: root.cursorActive && root.focusSection === "settings" && root.settingIndex === 3
+              onClicked: root.persistSettings({ showBattery: !root.showBattery })
+              onHovered: function(on) {
+                if (!on) return
+                root.cursorActive = true
+                root.focusSection = "settings"
+                root.settingIndex = 3
+              }
+            }
+
+            Ui.CursorSurface {
               id: intervalRow
               width: parent.width
-              hasCursor: root.cursorActive && root.focusSection === "settings" && root.settingIndex === 3
+              hasCursor: root.cursorActive && root.focusSection === "settings" && root.settingIndex === 4
               foreground: root.foreground
               implicitHeight: intervalInner.implicitHeight + Style.spacing.rowPaddingX
               MouseArea {
                 anchors.fill: parent
                 hoverEnabled: true
-                onEntered: { root.cursorActive = true; root.focusSection = "settings"; root.settingIndex = 3 }
+                onEntered: { root.cursorActive = true; root.focusSection = "settings"; root.settingIndex = 4 }
               }
               RowLayout {
                 id: intervalInner
@@ -985,20 +1064,21 @@ Panel {
                 anchors.rightMargin: Style.space(10)
                 spacing: Style.space(8)
                 Text {
-                  text: "Refresh every " + connect.refreshIntervalSec + "s"
+                  textFormat: Text.PlainText
+                  text: strings.t("settings.refresh").arg(Commons.I18n.formatNumber(connect.refreshIntervalSec))
                   color: root.foreground
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.body
                   Layout.fillWidth: true
                 }
-                PanelActionButton {
+                Ui.PanelActionButton {
                   iconText: "−"
                   tooltipText: "Faster"
                   foreground: root.foreground
                   fontFamily: root.fontFamily
                   onClicked: root.bumpRefresh(-1)
                 }
-                PanelActionButton {
+                Ui.PanelActionButton {
                   iconText: "+"
                   tooltipText: "Slower"
                   foreground: root.foreground
@@ -1007,11 +1087,42 @@ Panel {
                 }
               }
             }
+
+            Ui.Toggle {
+              id: folioRow
+              width: parent.width
+              label: strings.t("settings.folio")
+              titleSize: Style.font.body
+              checked: connect.folioInstalled
+              enabled: !connect.folioBusy
+              foreground: root.foreground
+              fontFamily: root.fontFamily
+              hasCursor: root.cursorActive && root.focusSection === "settings" && root.settingIndex === 5
+              onClicked: connect.configureFolio(false)
+              onHovered: function(on) {
+                if (!on) return
+                root.cursorActive = true
+                root.focusSection = "settings"
+                root.settingIndex = 5
+              }
+            }
+
+            Text {
+              textFormat: Text.PlainText
+              width: parent.width
+              visible: connect.folioResult !== ""
+              text: visible ? strings.t(connect.folioResult) : ""
+              color: connect.folioResult === "folio.failure" ? root.urgent : root.foreground
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.WordWrap
+            }
           }
         }
       }
+    }
 
-      ConfirmDialog {
+      Ui.ConfirmDialog {
         id: unpairConfirm
         anchors.fill: parent
         z: 20
@@ -1021,14 +1132,13 @@ Panel {
           : "Unpair this phone?"
         cancelText: "Cancel"
         confirmText: "Unpair"
-        background: Color.background
+        background: Commons.Color.background
         foreground: root.foreground
         fontFamily: root.fontFamily
         onCanceled: root.cancelUnpair()
         onConfirmed: root.confirmUnpair()
       }
     }
-  }
   }
 
   Timer {
@@ -1045,8 +1155,8 @@ Panel {
       target: hero
       property: "metaOpacity"
       to: 0.0
-      duration: 180
-      easing.type: Easing.OutQuad
+      duration: Style.duration(180)
+      easing.type: Easing.OutCubic
     }
     ScriptAction {
       script: {
@@ -1058,12 +1168,12 @@ Panel {
       target: hero
       property: "metaOpacity"
       to: 1.0
-      duration: 260
-      easing.type: Easing.InQuad
+      duration: Style.duration(260)
+      easing.type: Easing.OutCubic
     }
   }
 
-  component SetupButton: CursorSurface {
+  component SetupButton: Ui.CursorSurface {
     id: setupButton
     hasCursor: root.cursorActive && root.focusSection === "setup"
     foreground: root.foreground
@@ -1099,6 +1209,7 @@ Panel {
         Layout.fillWidth: true
         spacing: Style.space(1)
         Text {
+          textFormat: Text.PlainText
           text: "Install Konnectarchy"
           color: root.foreground
           font.family: root.fontFamily
@@ -1106,6 +1217,7 @@ Panel {
           Layout.fillWidth: true
         }
         Text {
+          textFormat: Text.PlainText
           text: "Adds kdeconnect, opens the ports, starts the daemon"
           color: root.dim
           font.family: root.fontFamily
@@ -1115,7 +1227,7 @@ Panel {
         }
       }
 
-      PanelActionButton {
+      Ui.PanelActionButton {
         iconText: "󰏔"
         foreground: root.foreground
         fontFamily: root.fontFamily
@@ -1125,7 +1237,7 @@ Panel {
     }
   }
 
-  component DeviceRow: CursorSurface {
+  component DeviceRow: Ui.CursorSurface {
     id: deviceRow
     property var device: null
     property int rowIndex: 0
@@ -1154,6 +1266,7 @@ Panel {
       spacing: Style.space(8)
 
       Text {
+        textFormat: Text.PlainText
         text: Model.typeIcon(deviceRow.device ? deviceRow.device.type : "")
         color: deviceRow.device && deviceRow.device.reachable ? root.foreground : root.dim
         font.family: root.fontFamily
@@ -1185,7 +1298,7 @@ Panel {
     }
   }
 
-  component ActionRow: CursorSurface {
+  component ActionRow: Ui.CursorSurface {
     id: actionRow
     property var action: null
     property int rowIndex: 0
@@ -1211,12 +1324,14 @@ Panel {
       spacing: Style.space(8)
 
       Text {
+        textFormat: Text.PlainText
         text: actionRow.action ? actionRow.action.icon : ""
         color: root.foreground
         font.family: root.fontFamily
         font.pixelSize: Style.font.body
       }
       Text {
+        textFormat: Text.PlainText
         text: actionRow.action ? actionRow.action.label : ""
         color: root.foreground
         font.family: root.fontFamily

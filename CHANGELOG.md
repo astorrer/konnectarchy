@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.0
+
+- Browse phone storage from the panel or the optional Folio sidebar. Send selected files directly from Folio's Share menu.
+- Correct the D-Bus reply type used to check available KDE Connect features and validate file batches before sending.
+- Share one event-driven KDE Connect status monitor across displays. The default periodic check changes from 8 to 60 seconds. Explicit settings are preserved.
+- Add an optional battery percentage on horizontal bars and Omarchy shell commands for messages, notifications, settings and diagnostics.
+- Keep the selected device when the list reorders. Clear inbox data when switching phones and ignore late responses from the previous phone.
+- Fix queued inbox reads, refresh interval controls and Qt 6.12 color resolution. Respect the shell animation setting and display phone text as plain text.
+
 ## 1.4.2
 
 Dismiss all stays at the top of the notification list, so it is never below the last row. Each notification has a dismiss button; `d` still dismisses the highlighted one.

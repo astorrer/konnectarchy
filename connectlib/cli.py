@@ -21,6 +21,7 @@ from .devices import (
     cmd_share_text,
     cmd_unpair,
 )
+from .files import cmd_browse, cmd_folio
 from .media import cmd_media, cmd_media_action
 from .notifications import (
     cmd_notification_dismiss,
@@ -35,9 +36,11 @@ from .sms import (
     cmd_sms_send,
 )
 from .util import fail
+from .watch import cmd_watch
 
 COMMANDS = {
     "status": cmd_status,
+    "watch": cmd_watch,
     "start": cmd_start,
     "stop": cmd_stop,
     "ping": cmd_ping,
@@ -46,6 +49,8 @@ COMMANDS = {
     "unpair": cmd_unpair,
     "accept": cmd_accept,
     "reject": cmd_reject,
+    "browse": cmd_browse,
+    "folio": cmd_folio,
     "share-file": cmd_share_file,
     "share-text": cmd_share_text,
     "send-clipboard": cmd_send_clipboard,

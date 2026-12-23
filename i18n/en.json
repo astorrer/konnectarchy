@@ -1,0 +1,10 @@
+{
+  "settings.folio": "Add KDE Connect to Folio",
+  "folio.reload": "Press F5 in Files to reload its plugins.",
+  "folio.failure": "Could not update the Folio plugin. Check its folder and permissions.",
+  "files.opening": "Opening phone storage…",
+  "files.browse": "Browse",
+  "files.send": "Send files",
+  "settings.battery": "Show battery on the bar",
+  "settings.refresh": "Refresh every %1s"
+}

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -11,7 +12,7 @@ ColumnLayout {
   property var device: null
   property string page: "inbox"
   property var thread: null
-  property color foreground: Color.foreground
+  property color foreground: Commons.Color.foreground
   property color dim: Qt.darker(foreground, 1.55)
   property string fontFamily: Style.font.family
   property bool cursorActive: false
@@ -341,6 +342,7 @@ ColumnLayout {
     }
 
     Text {
+      textFormat: Text.PlainText
       Layout.fillWidth: true
       horizontalAlignment: Text.AlignRight
       text: root.page === "compose" ? (root.composeName || "New message") : (root.page === "thread" ? Model.conversationTitle(root.thread) : "Messages")
@@ -357,6 +359,7 @@ ColumnLayout {
   }
 
   Text {
+    textFormat: Text.PlainText
     visible: root.loading && root.page === "inbox"
     Layout.fillWidth: true
     text: "Loading…"
@@ -366,6 +369,7 @@ ColumnLayout {
   }
 
   Text {
+    textFormat: Text.PlainText
     visible: root.copiedHint !== ""
     Layout.fillWidth: true
     text: root.copiedHint
@@ -407,6 +411,7 @@ ColumnLayout {
         spacing: Style.space(6)
 
         Text {
+          textFormat: Text.PlainText
           visible: !root.loading && root.conversations.length === 0
           width: parent.width
           text: "No conversations yet. SMS needs to be enabled in KDE Connect on the phone."
@@ -457,6 +462,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                   }
                   Text {
+                    textFormat: Text.PlainText
                     text: Model.formatSmsTime(convRow.modelData.date)
                     color: root.dim
                     font.family: root.fontFamily
@@ -484,6 +490,7 @@ ColumnLayout {
         spacing: Style.space(6)
 
         Text {
+          textFormat: Text.PlainText
           visible: !root.loading && root.contactMatches.length === 0
           width: parent.width
           text: String(root.composeTo || "").trim() === ""
@@ -554,6 +561,7 @@ ColumnLayout {
         spacing: Style.space(6)
 
         Text {
+          textFormat: Text.PlainText
           visible: root.service && root.service.smsHasMore !== false
           width: parent.width
           text: root.loading ? "Loading older…" : "Scroll up for older messages"
@@ -569,6 +577,7 @@ ColumnLayout {
         }
 
         Text {
+          textFormat: Text.PlainText
           visible: !root.loading && root.messages.length === 0
           width: parent.width
           text: "No messages in this thread."
@@ -604,11 +613,11 @@ ColumnLayout {
               implicitHeight: bubbleCol.implicitHeight + Style.space(16)
               radius: Style.cornerRadius
               color: msgRow.mine
-                ? Style.selectedFillFor(root.foreground, Color.accent)
-                : Style.normalFillFor(root.foreground, Color.accent)
+                ? Style.selectedFillFor(root.foreground, Commons.Color.accent)
+                : Style.normalFillFor(root.foreground, Commons.Color.accent)
               borderSpec: msgRow.mine
-                ? Border.controlSpec("selected", root.foreground, Color.accent)
-                : Border.controlSpec("normal", root.foreground, Color.accent)
+                ? Border.controlSpec("selected", root.foreground, Commons.Color.accent)
+                : Border.controlSpec("normal", root.foreground, Commons.Color.accent)
               Column {
                 id: bubbleCol
                 anchors.left: parent.left
@@ -642,8 +651,8 @@ ColumnLayout {
                         width: parent.width
                         implicitHeight: chipLabel.implicitHeight + Style.space(10)
                         radius: Style.cornerRadius
-                        color: Style.hoverFillFor(root.foreground, Color.accent)
-                        borderSpec: Border.controlSpec("normal", root.foreground, Color.accent)
+                        color: Style.hoverFillFor(root.foreground, Commons.Color.accent)
+                        borderSpec: Border.controlSpec("normal", root.foreground, Commons.Color.accent)
                         Text {
                           id: chipLabel
                           anchors.left: parent.left

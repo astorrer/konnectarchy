@@ -32,29 +32,68 @@ Keys inside the panel:
 
 - Arrows or `h` `j` `k` `l` move the highlight, including left/right on the button pad.
 - Enter activates. Esc goes back.
-- `n` notifications · `m` messages · `d` dismiss · `y` copy code or link · `p` ping · `f` ring · `c` clipboard · `s` send file · `t` play/pause · `[` previous · `]` next · `r` refresh · `,` settings
+- `n` notifications · `m` messages · `d` dismiss · `y` copy code or link · `p` ping · `f` ring · `c` clipboard · `s` send files · `b` browse phone · `t` play/pause · `[` previous · `]` next · `r` refresh · `,` settings
 
 The version in the footer opens the project page.
+
+## Files and phone storage
+
+Use **Send files** to select up to 100 local files. Konnectarchy checks the entire selection before asking KDE Connect to send it. The destination stays fixed even if another phone connects.
+
+For **Browse**, enable filesystem access in the phone's KDE Connect settings and grant access to the folders you want to share. Install the optional desktop dependency with `omarchy pkg add sshfs`. Choose **Browse** or press `b` to open the phone's mounted storage in your default file manager. The plugin mounts storage only when you ask.
+
+### Folio integration
+
+Enable **Settings → Add KDE Connect to Folio** and press **F5** in Files. This installs a small launcher in your user Folio plugin directory.
+
+- Right-click one or more files and choose **Share → Send to Phone → device name**. Selecting the device starts the transfer.
+- Click a phone in the **KDE Connect** sidebar section to browse when storage access is available. Sending works without SSHFS.
+- Folio checks for connected, paired sharing targets locally every 30 seconds. Press **F5** to refresh sooner.
+
+Turning off the setting removes the companion. You can also run `./setup.sh folio` or `./setup.sh remove-folio` from the plugin directory. The launcher uses the plugin at its installed path, so reinstall the companion if you move the plugin.
+
+## Omarchy shortcuts
+
+Use these commands in a terminal or as the command for an Omarchy keybinding. The inbox shortcuts use the first connected, paired device in the panel. When none is connected, they open the panel so you can check pairing.
+
+```sh
+omarchy shell io.github.astorrer.konnectarchy toggle
+omarchy shell io.github.astorrer.konnectarchy messages
+omarchy shell io.github.astorrer.konnectarchy notifications
+omarchy shell io.github.astorrer.konnectarchy browseFiles
+omarchy shell io.github.astorrer.konnectarchy openSettings
+omarchy shell io.github.astorrer.konnectarchy refresh
+omarchy shell io.github.astorrer.konnectarchy diagnostics
+```
+
+Diagnostics reports the plugin version, monitor and daemon state, refresh interval and available phone features. It omits device names, IDs, message contents and raw errors.
 
 ## Settings
 
 Open from the gear in the panel:
 
-- Refresh interval
+- Fallback refresh interval (60 seconds by default, 3–120 seconds)
+- Show battery on the bar (off by default, horizontal bars only)
 - Hide when away
 - Badge the bar
 - Hide SMS notices (on by default)
 
+Omarchy runs one status monitor across all displays while the plugin is enabled. It listens for KDE Connect changes on the local session bus, groups events over 600 ms and periodically checks for missed updates. The notification list updates while you read it. Each display keeps its own inbox and draft state.
+
+See the [plugin comparison and integration notes](INTEGRATIONS.md) and [third-party notices](THIRD_PARTY_NOTICES.md) for upstream projects and licenses.
+
 ## Remove
 
-```sh
-omarchy plugin remove io.github.astorrer.konnectarchy
-```
-
-That only removes the plugin. To drop the autostart file this plugin wrote:
+To remove the optional Folio companion and the autostart file this plugin wrote, run this step **before** removing the plugin.
 
 ```sh
 ~/.config/omarchy/plugins/io.github.astorrer.konnectarchy/setup.sh uninstall
+```
+
+Then remove the plugin.
+
+```sh
+omarchy plugin remove io.github.astorrer.konnectarchy
 ```
 
 The `kdeconnect` package, any ufw rules, and synced contacts stay unless you remove them yourself.

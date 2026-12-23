@@ -8,12 +8,60 @@ AUTOSTART="$HOME/.config/autostart/kdeconnectd.desktop"
 AUTOSTART_MARK="Phone connect daemon for Konnectarchy"
 LEGACY_AUTOSTART_MARK="Phone connect daemon for Connect"
 
+PLUGIN_DIR=$(cd -- "$(dirname -- "$0")" && pwd -P)
+FOLIO_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/folio/plugins/konnectarchy"
+FOLIO_MARK="# Managed by io.github.astorrer.konnectarchy"
+
+owned_folio() {
+  [[ ! -L $FOLIO_DIR && -f $FOLIO_DIR/phone && ! -L $FOLIO_DIR/phone ]] &&
+    grep -Fxq "$FOLIO_MARK" "$FOLIO_DIR/phone"
+}
+
+install_folio() (
+  umask 077
+  if [[ -e $FOLIO_DIR || -L $FOLIO_DIR ]]; then
+    owned_folio || { echo "An unrelated Folio plugin already exists at $FOLIO_DIR" >&2; exit 1; }
+  else
+    mkdir -p -- "$FOLIO_DIR"
+  fi
+  # Replacing our own files keeps Folio's launcher pointed at this checkout.
+  tmp=$(mktemp -d "$FOLIO_DIR/.install.XXXXXX")
+  trap 'rm -f "$tmp/phone" "$tmp/manifest.json"; rmdir "$tmp"' EXIT
+  {
+    echo '#!/bin/bash'
+    echo "$FOLIO_MARK"
+    printf 'exec /usr/bin/python3 %q folio "$@"\n' "$PLUGIN_DIR/connect.py"
+  } > "$tmp/phone"
+  chmod 700 "$tmp/phone"
+  install -m 600 "$PLUGIN_DIR/folio.json" "$tmp/manifest.json"
+  mv -fT "$tmp/phone" "$FOLIO_DIR/phone"
+  mv -fT "$tmp/manifest.json" "$FOLIO_DIR/manifest.json"
+  echo "Konnectarchy installed for Folio. Press F5 in Files."
+)
+
+remove_folio() {
+  if owned_folio; then
+    rm -f -- "$FOLIO_DIR/manifest.json" "$FOLIO_DIR/phone"
+    rmdir -- "$FOLIO_DIR" 2>/dev/null || true
+    echo "Removed Konnectarchy from Folio. Press F5 in Files."
+  fi
+}
+
+case ${1:-} in
+  folio-status) owned_folio && [[ -f $FOLIO_DIR/manifest.json ]]; exit $? ;;
+  folio) install_folio; exit 0 ;;
+  remove-folio) remove_folio; exit 0 ;;
+  uninstall|"") ;;
+  *) echo "Usage: setup.sh [folio|folio-status|remove-folio|uninstall]" >&2; exit 2 ;;
+esac
+
 owned_autostart() {
   [[ -f $AUTOSTART ]] || return 1
   grep -q "$AUTOSTART_MARK" "$AUTOSTART" || grep -q "$LEGACY_AUTOSTART_MARK" "$AUTOSTART"
 }
 
 uninstall() {
+  remove_folio
   if owned_autostart; then
     rm -f "$AUTOSTART"
     echo "Removed $AUTOSTART"

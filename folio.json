@@ -1,0 +1,17 @@
+{
+  "folio": 1,
+  "requires": ["kdeconnect-cli", "python3"],
+  "poll": { "command": ["./phone", "devices"], "every": 30 },
+  "section": { "title": "KDE Connect" },
+  "actions": [
+    {
+      "id": "send",
+      "label": "Send to Phone",
+      "menu": "share",
+      "to": "items",
+      "files": true,
+      "command": ["./phone", "send"],
+      "busy": "Sending to %1…"
+    }
+  ]
+}

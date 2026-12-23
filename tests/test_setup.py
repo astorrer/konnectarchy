@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+import json
 import os
 import subprocess
 import tempfile
@@ -14,7 +15,7 @@ class SetupUninstallTest(unittest.TestCase):
     def _uninstall(self, home: Path) -> subprocess.CompletedProcess:
         return subprocess.run(
             [str(SETUP), "uninstall"],
-            env={**os.environ, "HOME": str(home)},
+            env={**os.environ, "HOME": str(home), "XDG_DATA_HOME": str(home / "data")},
             cwd=str(ROOT),
             capture_output=True,
             text=True,
@@ -33,6 +34,29 @@ class SetupUninstallTest(unittest.TestCase):
             encoding="utf-8",
         )
         return path
+
+    def test_folio_lifecycle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            env = {**os.environ, "HOME": tmp, "XDG_DATA_HOME": str(home / "data")}
+            folder = home / "data/folio/plugins/konnectarchy"
+
+            def setup(mode):
+                return subprocess.run([str(SETUP), mode], env=env, capture_output=True).returncode
+
+            self.assertNotEqual(setup("folio-status"), 0)
+            self.assertEqual(setup("folio"), 0)
+            self.assertEqual(setup("folio"), 0)
+            self.assertEqual(setup("folio-status"), 0)
+            self.assertEqual(json.loads((folder / "manifest.json").read_text())["folio"], 1)
+            self.assertTrue(os.access(folder / "phone", os.X_OK))
+            self._uninstall(home)
+            self.assertFalse(folder.exists())
+            folder.mkdir()
+            (folder / "phone").write_text("unrelated")
+            self.assertNotEqual(setup("folio"), 0)
+            self.assertEqual(setup("remove-folio"), 0)
+            self.assertEqual((folder / "phone").read_text(), "unrelated")
 
     def test_uninstall_removes_new_autostart_mark(self):
         with tempfile.TemporaryDirectory() as tmp:

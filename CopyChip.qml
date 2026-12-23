@@ -1,19 +1,20 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 BorderSurface {
   id: root
   property var snippet: null
-  property color foreground: Color.foreground
+  property color foreground: Commons.Color.foreground
   property string fontFamily: Style.font.family
 
   signal activated()
 
   implicitHeight: label.implicitHeight + Style.space(10)
   radius: Style.cornerRadius
-  color: Style.hoverFillFor(foreground, Color.accent)
-  borderSpec: Border.controlSpec("normal", foreground, Color.accent)
+  color: Style.hoverFillFor(foreground, Commons.Color.accent)
+  borderSpec: Border.controlSpec("normal", foreground, Commons.Color.accent)
 
   MouseArea {
     anchors.fill: parent

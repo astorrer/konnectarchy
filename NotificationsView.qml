@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -11,7 +12,7 @@ ColumnLayout {
   property var device: null
   property string page: "list"
   property var current: null
-  property color foreground: Color.foreground
+  property color foreground: Commons.Color.foreground
   property color dim: Qt.darker(foreground, 1.55)
   property string fontFamily: Style.font.family
   property bool cursorActive: false
@@ -182,6 +183,7 @@ ColumnLayout {
     }
 
     Text {
+      textFormat: Text.PlainText
       Layout.fillWidth: true
       horizontalAlignment: Text.AlignRight
       text: root.page === "reply" ? Model.notificationTitle(root.current) : "Notifications"
@@ -198,6 +200,7 @@ ColumnLayout {
   }
 
   Text {
+    textFormat: Text.PlainText
     visible: root.loading && root.page === "list"
     Layout.fillWidth: true
     text: "Loading…"
@@ -207,6 +210,7 @@ ColumnLayout {
   }
 
   Text {
+    textFormat: Text.PlainText
     visible: root.copiedHint !== ""
     Layout.fillWidth: true
     text: root.copiedHint
@@ -262,6 +266,7 @@ ColumnLayout {
       spacing: Style.space(6)
 
     Text {
+      textFormat: Text.PlainText
       visible: !root.loading && root.notifications.length === 0
       width: parent.width
       text: root.hiddenSmsCount > 0 ? "SMS is in Messages." : "No notifications from the phone right now."
@@ -323,6 +328,7 @@ ColumnLayout {
                   Layout.fillWidth: true
                 }
                 Text {
+                  textFormat: Text.PlainText
                   visible: !!(notifRow.modelData && notifRow.modelData.canReply)
                   text: "Reply"
                   color: root.dim

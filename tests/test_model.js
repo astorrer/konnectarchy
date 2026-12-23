@@ -158,4 +158,25 @@ assert(merged.some(function(m) { return m.id === 2 }), "echo is kept")
 merged = sandbox.mergeSmsMessages([pendingOk], [{ id: 5, body: "hi", fromMe: false, date: 5 }])
 assert(merged.some(function(m) { return m.pending }), "pending kept without an echo")
 
+const live = { id: "a", paired: true, reachable: true, battery: 0 }
+const away = { id: "b", paired: true, reachable: false, battery: 90 }
+assert(sandbox.deviceIndexFor([away, live], "a") === 1, "follow selected phone after sorting")
+assert(sandbox.deviceIndexFor([live, away], "b") === 1, "preserve offline selection")
+assert(sandbox.deviceIndexFor([away, live], "gone") === 1, "fall back to connected phone")
+assert(sandbox.deviceIndexFor([], "gone") === 0, "empty list resets cursor")
+assert(sandbox.hasBattery(live) && !sandbox.hasBattery(away), "only show live readings, including zero")
+for (const battery of [-1, 101, null, "<img src='private'>"])
+  assert(!sandbox.hasBattery({ ...live, battery }), "reject invalid battery label")
+const diagnostics = sandbox.diagnostics({
+  monitor: { monitorState: "live", latest: "private" }, running: true, installed: true,
+  primary: { ...live, name: "<img src='private'>", hasSms: true, media: "private" },
+  messages: ["private"], lastError: "private"
+}, "test")
+assert(diagnostics.monitor === "live" && diagnostics.connected && diagnostics.sms, "report available phone capabilities")
+assert(!JSON.stringify(diagnostics).includes("private"), "omit names, content and raw errors")
+const storagePad = sandbox.actionRows({ ...live, hasStorage: true })
+assert(storagePad[6].id === "browse", "offer browsing when storage is exposed")
+assert(sandbox.moveActionIndex(storagePad, 3, 0, 1) === 6, "navigate to second tool row")
+assert(sandbox.moveActionIndex(storagePad, 6, 0, 1) === 7, "navigate down from browse")
+assert(!sandbox.actionRows({ ...away, hasStorage: true }).some(row => row.id === "browse"), "no offline browse")
 console.log("ok")

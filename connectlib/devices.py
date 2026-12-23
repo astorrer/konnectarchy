@@ -80,7 +80,7 @@ def has_plugin(bus, device_id: str, name: str) -> bool:
                 DEVICE_IFACE,
                 "hasPlugin",
                 GLib.Variant("(s)", (name,)),
-                "b",
+                "(b)",
             ).unpack()[0]
         )
     except GLib.Error:
@@ -139,6 +139,7 @@ def read_device(bus, device_id: str) -> dict:
         "networkType": bound.label(network_type),
         "networkStrength": int(network_strength) if isinstance(network_strength, int) else -1,
         "plugins": plugins,
+        "hasStorage": has_plugin(bus, device_id, "kdeconnect_sftp"),
         "hasSms": has_plugin(bus, device_id, "kdeconnect_sms") or "sms" in plugins,
         "hasNotifications": has_plugin(bus, device_id, "kdeconnect_notifications") or "notifications" in plugins,
         "hasMpris": has_mpris,
@@ -245,22 +246,32 @@ def cmd_reject(args: list[str]) -> None:
     emit({"ok": True})
 
 
+def share_files(bus, device_id: str, paths: list[str]) -> list[str]:
+    if not 1 <= len(paths) <= 100:
+        fail("Select between 1 and 100 files.")
+    uris = []
+    for raw in paths:
+        path = Path(raw).expanduser().absolute()
+        if not path.is_file() or not os.access(path, os.R_OK):
+            fail("Choose readable files. Folders cannot be sent.")
+        uris.append(path.as_uri())
+    for sent, uri in enumerate(uris):
+        try:
+            call(
+                bus, plugin_path(device_id, "share"), "org.kde.kdeconnect.device.share",
+                "shareUrl", GLib.Variant("(s)", (uri,)),
+            )
+        except GLib.Error:
+            fail(f"KDE Connect accepted {sent} of {len(uris)} files before an error.")
+    return uris
+
+
 def cmd_share_file(args: list[str]) -> None:
     if len(args) < 2:
-        fail("Usage: share-file <device-id> <path>")
+        fail("Usage: share-file <device-id> <path>...")
     bus, device_id = require_device(args[0])
-    path = Path(args[1]).expanduser().resolve()
-    if not path.exists():
-        fail(f"File not found: {path}")
-    uri = path.as_uri()
-    call(
-        bus,
-        plugin_path(device_id, "share"),
-        "org.kde.kdeconnect.device.share",
-        "shareUrl",
-        GLib.Variant("(s)", (uri,)),
-    )
-    emit({"ok": True, "uri": uri})
+    uris = share_files(bus, device_id, args[1:])
+    emit({"ok": True, "uri": uris[0], "count": len(uris)})
 
 
 def cmd_share_text(args: list[str]) -> None:

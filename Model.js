@@ -1,4 +1,4 @@
-var PLUGIN_VERSION = "1.4.2"
+var PLUGIN_VERSION = "1.5.0"
 var PROJECT_URL = "https://github.com/astorrer/konnectarchy"
 
 function scrollFlickToItem(flick, item, margin) {
@@ -37,6 +37,11 @@ function typeIcon(type) {
   return "󰄜"
 }
 
+function hasBattery(device) {
+  return !!(device && device.paired && device.reachable && Number.isInteger(device.battery)
+    && device.battery >= 0 && device.battery <= 100)
+}
+
 function batteryText(device) {
   if (!device || typeof device.battery !== "number" || device.battery < 0) return ""
   return device.battery + "%" + (device.charging ? " charging" : "")
@@ -55,6 +60,29 @@ function deviceMeta(device, hideSms) {
   var notes = notificationBadgeCount(device, hideSms)
   if (notes > 0) parts.push(notes === 1 ? "1 notification" : notes + " notifications")
   return parts.length ? parts.join(" · ") : "Connected"
+}
+
+// Keep support output safe to share. Never serialize the device or raw errors.
+function diagnostics(service, version) {
+  var device = service.primary
+  var online = !!(device && device.paired && device.reachable)
+  return {
+    version: version,
+    monitor: !service.monitor ? "unavailable" : service.monitor.monitorState,
+    installed: service.installed,
+    running: service.running,
+    connected: online,
+    refreshIntervalSec: service.refreshIntervalSec,
+    sms: online && !!device.hasSms,
+    notifications: online && !!device.hasNotifications,
+    storage: online && !!device.hasStorage,
+    media: online && !!device.hasMpris
+  }
+}
+
+function deviceIndexFor(devices, previousId) {
+  var index = devices.findIndex(function(device) { return device.id === previousId })
+  return index >= 0 ? index : Math.max(0, devices.indexOf(primaryDevice(devices)))
 }
 
 function primaryDevice(devices) {
@@ -116,6 +144,9 @@ function actionRows(device, hideSms) {
       { id: "file", label: "File", icon: "󰈔", kind: "tool" },
       { id: "unpair", label: "Unpair", icon: "󰌺", kind: "danger" }
     ]
+    if (device.hasStorage) {
+      rows.splice(rows.length - 1, 0, { id: "browse", label: "Browse", icon: "󰉋", kind: "tool" })
+    }
     var media = mediaState(device)
     if (media) {
       rows.unshift(
@@ -151,6 +182,7 @@ function indexInKind(actions, kind, globalIndex) {
 
 function kindColumns(kind, count) {
   var n = Math.max(1, count || 1)
+  if (kind === "tool" && n > 4) return 3
   if (kind === "media") return Math.min(3, n)
   if (kind === "inbox" || kind === "choice") return Math.min(2, n)
   if (kind === "danger") return 1
