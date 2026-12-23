@@ -2,7 +2,11 @@
 
 Pair a phone to the Omarchy bar over the KDE Connect protocol. Notifications, SMS, media, ping, ring, clipboard, and file share live in the panel. Pairing still uses `kdeconnectd`.
 
-![Konnectarchy home and searchable inbox, rendered with sample data](panel.png)
+![Konnectarchy panel under the Omarchy bar with a text conversation behind it, shown with sample data](preview.png)
+
+It follows your Omarchy theme.
+
+![The Konnectarchy panel in Tokyo Night, Everforest, Catppuccin and Rosé Pine](panel.png)
 
 ## Install
 
