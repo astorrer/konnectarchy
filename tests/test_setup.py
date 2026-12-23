@@ -146,6 +146,59 @@ class SetupUninstallTest(unittest.TestCase):
             self.assertTrue(path.exists())
             self.assertIn("No Konnectarchy autostart entry found.", result.stdout)
 
+    def _install(self, home: Path) -> str:
+        """Run the real installer with the package manager and daemon replaced."""
+        with tempfile.TemporaryDirectory() as etc, tempfile.TemporaryDirectory() as bin_dir:
+            # A successful pgrep means "already running", so no daemon is started.
+            for name in ("omarchy-pkg-add", "pgrep", "kdeconnectd"):
+                fake = Path(bin_dir) / name
+                fake.write_text("#!/bin/bash\nexit 0\n")
+                fake.chmod(0o755)
+            env = {**self._etc(etc, enabled="no"), "HOME": str(home), "USER": "test",
+                   "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+            return subprocess.run([str(SETUP)], env=env, stdin=subprocess.DEVNULL, capture_output=True,
+                                  text=True, check=True, timeout=10).stdout
+
+    def test_install_writes_and_refreshes_its_own_autostart(self):
+        for comment in (None, "Phone connect daemon for Konnectarchy", "Phone connect daemon for Connect"):
+            with self.subTest(comment), tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp)
+                path = home / AUTOSTART_REL
+                if comment:
+                    self._write_autostart(home, comment)
+                self.assertNotIn("Kept your existing", self._install(home))
+                text = path.read_text()
+                self.assertIn("Comment=Phone connect daemon for Konnectarchy\n", text)
+                self.assertIn("X-GNOME-Autostart-enabled=true\n", text)
+                self.assertEqual(path.stat().st_mode & 0o777, 0o644)
+                self.assertEqual(list(path.parent.iterdir()), [path])
+
+    def test_install_keeps_foreign_autostart(self):
+        for comment in ("Started by the user", "Replaces Phone connect daemon for Konnectarchy"):
+            with self.subTest(comment), tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp)
+                path = self._write_autostart(home, comment)
+                before = path.read_bytes()
+                self.assertIn(f"Kept your existing KDE Connect autostart entry: {path}", self._install(home))
+                self.assertEqual(path.read_bytes(), before)
+
+    def test_linked_autostart_is_never_touched(self):
+        # Even our own text is the user's once they manage it through a link.
+        for comment in ("Started by the user", "Phone connect daemon for Konnectarchy", None):
+            with self.subTest(comment), tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp)
+                path = home / AUTOSTART_REL
+                target = home / "dotfiles.desktop"
+                if comment:
+                    self._write_autostart(home, comment).rename(target)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.symlink_to(target)
+                before = target.read_bytes() if comment else None
+                self.assertIn("Kept your existing", self._install(home))
+                self._uninstall(home)
+                self.assertTrue(path.is_symlink())
+                self.assertEqual(target.read_bytes() if target.exists() else None, before)
+
 
 if __name__ == "__main__":
     unittest.main()

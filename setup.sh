@@ -98,9 +98,32 @@ case ${1:-} in
 esac
 
 owned_autostart() {
-  [[ -f $AUTOSTART ]] || return 1
-  grep -q "$AUTOSTART_MARK" "$AUTOSTART" || grep -q "$LEGACY_AUTOSTART_MARK" "$AUTOSTART"
+  [[ ! -L $AUTOSTART && -f $AUTOSTART ]] &&
+    grep -Fxq -e "Comment=$AUTOSTART_MARK" -e "Comment=$LEGACY_AUTOSTART_MARK" "$AUTOSTART"
 }
+
+# Only ever creates the entry or replaces our own. Links and other people's entries stay as they are.
+write_autostart() (
+  if [[ -e $AUTOSTART || -L $AUTOSTART ]] && ! owned_autostart; then
+    echo "Kept your existing KDE Connect autostart entry: $AUTOSTART"
+    return
+  fi
+  mkdir -p -- "$(dirname -- "$AUTOSTART")"
+  tmp=$(mktemp "$AUTOSTART.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT
+  cat > "$tmp" <<EOF
+[Desktop Entry]
+Type=Application
+Name=KDE Connect
+Comment=$AUTOSTART_MARK
+Exec=$DAEMON
+Terminal=false
+X-GNOME-Autostart-enabled=true
+EOF
+  chmod 644 "$tmp"
+  # A rename replaces the entry itself, so it can never write through a link.
+  mv -fT -- "$tmp" "$AUTOSTART"
+)
 
 uninstall() {
   remove_folio
@@ -131,7 +154,7 @@ echo "Installing KDE Connect..."
 omarchy-pkg-add kdeconnect
 
 DAEMON=""
-for candidate in /usr/lib/kdeconnectd /usr/libexec/kdeconnectd /usr/bin/kdeconnectd; do
+for candidate in /usr/lib/kdeconnectd /usr/libexec/kdeconnectd /usr/bin/kdeconnectd "$(command -v kdeconnectd || true)"; do
   if [[ -x $candidate ]]; then
     DAEMON=$candidate
     break
@@ -143,16 +166,7 @@ if [[ -z $DAEMON ]]; then
   exit 1
 fi
 
-mkdir -p "$HOME/.config/autostart"
-cat > "$AUTOSTART" <<EOF
-[Desktop Entry]
-Type=Application
-Name=KDE Connect
-Comment=$AUTOSTART_MARK
-Exec=$DAEMON
-Terminal=false
-X-GNOME-Autostart-enabled=true
-EOF
+write_autostart
 
 if ! pgrep -u "$USER" -x kdeconnectd >/dev/null; then
   echo "Starting kdeconnectd..."

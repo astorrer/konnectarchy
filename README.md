@@ -14,7 +14,7 @@ It follows your Omarchy theme.
 omarchy plugin add https://github.com/astorrer/konnectarchy.git --enable
 ```
 
-Click **Install Konnectarchy** in the panel. That installs `kdeconnect`, starts the daemon, and enables autostart.
+Click **Install Konnectarchy** in the panel. That installs `kdeconnect`, starts the daemon, and enables autostart. If you already have your own KDE Connect autostart entry, it is left as it is.
 
 Omarchy's firewall blocks incoming connections, and KDE Connect needs them on ports 1714-1764. If those ports are closed, setup shows these commands and asks before running them:
 

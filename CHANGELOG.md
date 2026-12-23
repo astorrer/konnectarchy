@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.4
+
+Setup no longer overwrites a KDE Connect autostart entry it didn't write, including one linked from your dotfiles. It leaves the file alone and says so.
+
 ## 1.7.3
 
 Offer to open KDE Connect's ports when Omarchy's firewall blocks them. Setup shows the commands and asks first, and the panel offers the same step while no phone is connected. New installs of 1.7.0 through 1.7.2 left the ports closed.
