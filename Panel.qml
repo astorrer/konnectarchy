@@ -97,7 +97,10 @@ Ui.Panel {
   implicitHeight: button.implicitHeight
   visible: !hideWhenDisconnected || phoneLive || !connect.installed || connect.devices.length > 0
 
+  readonly property bool firewallHint: connect.installed && connect.active && !phoneLive && connect.firewallBlocked
+
   function ensureCursor() {
+    if (focusSection === "firewall" && !firewallHint) focusSection = "header"
     if (!connect.installed) {
       focusSection = "setup"
       return
@@ -220,6 +223,7 @@ Ui.Panel {
     if (focusSection === "setup") return setupButton
     if (focusSection === "header") return hero
     if (focusSection === "footer") return footer
+    if (focusSection === "firewall") return firewallButton
     if (focusSection === "devices" && deviceRepeater) return deviceRepeater.itemAt(deviceIndex)
     if (focusSection === "settings") {
       if (settingIndex === 0) return badgeRow
@@ -344,18 +348,20 @@ Ui.Panel {
     }
     if (dy === 0) return
     if (focusSection === "setup") return
-    if (focusSection === "footer") {
+    if (focusSection === "firewall") {
+      focusSection = dy < 0 ? "header" : connect.devices.length > 0 ? "devices" : "footer"
+    } else if (focusSection === "footer") {
       if (dy < 0) {
         if (actions.length > 0) {
           focusSection = "actions"
           actionIndex = actions.length - 1
-        } else focusSection = connect.devices.length > 0 ? "devices" : "header"
+        } else focusSection = connect.devices.length > 0 ? "devices" : firewallHint ? "firewall" : "header"
       }
     } else if (focusSection === "header") {
-      if (dy > 0 && connect.active) focusSection = connect.devices.length > 0 ? "devices" : "footer"
+      if (dy > 0 && connect.active) focusSection = firewallHint ? "firewall" : connect.devices.length > 0 ? "devices" : "footer"
     } else if (focusSection === "devices") {
       if (dy < 0) {
-        focusSection = "header"
+        focusSection = firewallHint ? "firewall" : "header"
       } else if (dy > 0 && actions.length > 0) {
         focusSection = "actions"
         actionIndex = 0
@@ -400,6 +406,10 @@ Ui.Panel {
       else if (settingIndex === 6) openTailnet()
       else if (settingIndex === 7 && canUnpair) requestUnpair(selectedDevice)
       else bumpRefresh(1)
+      return
+    }
+    if (focusSection === "firewall") {
+      connect.openFirewall()
       return
     }
     if (focusSection === "footer") {
@@ -491,6 +501,7 @@ Ui.Panel {
     unpairDevice = null
     armCursor()
     connect.refresh()
+    connect.checkFirewall()
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
   } else {
     if (view === "tailscale") view = "main"
@@ -848,6 +859,34 @@ Ui.Panel {
             visible: connect.installed && connect.active && root.view === "main"
             width: parent.width
             spacing: Style.space(10)
+
+            Text {
+              textFormat: Text.PlainText
+              visible: root.firewallHint
+              width: parent.width
+              text: strings.t("firewall.blocked")
+              color: root.foreground
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.bodySmall
+              wrapMode: Text.WordWrap
+            }
+            Ui.Button {
+              id: firewallButton
+              visible: root.firewallHint
+              width: parent.width
+              iconText: "󰒃"
+              text: strings.t("firewall.open")
+              bordered: true
+              fontFamily: root.fontFamily
+              foreground: root.foreground
+              hasCursor: root.cursorActive && root.focusSection === "firewall"
+              onClicked: connect.openFirewall()
+              onHovered: function(on) {
+                if (!on) return
+                root.cursorActive = true
+                root.focusSection = "firewall"
+              }
+            }
 
             Ui.PanelSeparator { foreground: root.foreground }
             Ui.PanelSectionHeader {
@@ -1381,6 +1420,13 @@ Ui.Panel {
         onConfirmed: root.confirmUnpair()
       }
     }
+  }
+
+  Timer {
+    interval: 3000
+    running: root.opened && root.firewallHint
+    repeat: true
+    onTriggered: connect.checkFirewall()
   }
 
   Timer {

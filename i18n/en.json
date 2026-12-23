@@ -11,6 +11,8 @@
   "hero.quiet": "Inbox is quiet. For now.",
   "hero.network": "On %1, still in range",
   "hero.ready": "Ready to ping %1",
+  "firewall.blocked": "Your firewall blocks KDE Connect, so your phone may not be able to reach this computer.",
+  "firewall.open": "Open KDE Connect ports",
   "section.devices": "Devices",
   "section.playing": "Now playing",
   "tailnet.settings": "Tailscale devices",

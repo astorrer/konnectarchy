@@ -358,6 +358,22 @@ Item {
     }
   }
 
+  property bool firewallBlocked: false
+
+  function checkFirewall() {
+    if (!firewallProcess.running) firewallProcess.running = true
+  }
+
+  function openFirewall() {
+    Quickshell.execDetached(["omarchy-launch-floating-terminal-with-presentation", setupPath, "firewall"])
+  }
+
+  Process {
+    id: firewallProcess
+    command: [root.setupPath, "firewall-status"]
+    onExited: function(code) { root.firewallBlocked = code === 1 }
+  }
+
   function browse(id) {
     if (!id || browseProcess.running) return
     lastError = ""

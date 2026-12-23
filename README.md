@@ -14,7 +14,16 @@ It follows your Omarchy theme.
 omarchy plugin add https://github.com/astorrer/konnectarchy.git --enable
 ```
 
-Click **Install Konnectarchy** in the panel. That installs `kdeconnect`, starts the daemon, and enables autostart. Setup leaves firewall rules unchanged. If discovery is blocked, check whether your firewall permits KDE Connect on the trusted network you intend to use.
+Click **Install Konnectarchy** in the panel. That installs `kdeconnect`, starts the daemon, and enables autostart.
+
+Omarchy's firewall blocks incoming connections, and KDE Connect needs them on ports 1714-1764. If those ports are closed, setup shows these commands and asks before running them:
+
+```sh
+sudo ufw allow 1714:1764/tcp comment 'KDE Connect'
+sudo ufw allow 1714:1764/udp comment 'KDE Connect'
+```
+
+If you say no, the panel keeps an **Open KDE Connect ports** button while no phone is connected. To undo the rules, run `sudo ufw delete allow 1714:1764/tcp` and the same for `udp`.
 
 On the phone, install **KDE Connect**, join the same Wi-Fi, and pair from the panel.
 

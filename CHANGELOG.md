@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.3
+
+Offer to open KDE Connect's ports when Omarchy's firewall blocks them. Setup shows the commands and asks first, and the panel offers the same step while no phone is connected. New installs of 1.7.0 through 1.7.2 left the ports closed.
+
 ## 1.7.2
 
 Restore the Omarchy-style home panel: the hero with rotating status messages, section headings, compact device rows and bordered buttons. Refresh and Settings move to the footer, which the arrow keys can reach. Correct the tablet icon.

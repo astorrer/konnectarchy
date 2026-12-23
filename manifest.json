@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.astorrer.konnectarchy",
   "name": "Konnectarchy",
-  "version": "1.7.2",
+  "version": "1.7.3",
   "author": "Aaron Storrer",
   "license": "MIT",
   "description": "Phone connect for the Omarchy bar. Pair with KDE Connect over your local network or Tailscale. Send texts, read notifications, control media, share the clipboard, browse phone storage and send files from Folio.",

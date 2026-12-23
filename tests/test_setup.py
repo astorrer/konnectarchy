@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 import json
 import os
+import pty
 import subprocess
 import tempfile
 import unittest
@@ -57,6 +58,69 @@ class SetupUninstallTest(unittest.TestCase):
             self.assertNotEqual(setup("folio"), 0)
             self.assertEqual(setup("remove-folio"), 0)
             self.assertEqual((folder / "phone").read_text(), "unrelated")
+
+    def _etc(self, tmp, rules="", enabled="yes", policy="DROP"):
+        etc = Path(tmp)
+        (etc / "ufw").mkdir()
+        (etc / "default").mkdir()
+        (etc / "ufw/ufw.conf").write_text(f"ENABLED={enabled}\n")
+        (etc / "default/ufw").write_text(f'DEFAULT_INPUT_POLICY="{policy}"\n')
+        (etc / "ufw/user.rules").write_text(rules)
+        return {**os.environ, "KONNECTARCHY_ETC": tmp}
+
+    def test_firewall_status(self):
+        rule = "### tuple ### allow {} 1714:1764 0.0.0.0/0 any 0.0.0.0/0 in\n"
+        both = rule.format("tcp") + rule.format("udp")
+        cases = [
+            ({}, 1),
+            ({"rules": rule.format("tcp")}, 1),
+            ({"rules": both.replace("allow", "deny")}, 1),
+            ({"rules": both}, 0),
+            ({"enabled": "no"}, 0),
+            ({"policy": "ACCEPT"}, 0),
+        ]
+        for options, expected in cases:
+            with self.subTest(options), tempfile.TemporaryDirectory() as tmp:
+                env = self._etc(tmp, **options)
+                self.assertEqual(subprocess.run([str(SETUP), "firewall-status"], env=env).returncode, expected)
+        with tempfile.TemporaryDirectory() as tmp:
+            env = self._etc(tmp)
+            (Path(tmp) / "ufw/user.rules").unlink()
+            self.assertEqual(subprocess.run([str(SETUP), "firewall-status"], env=env).returncode, 2)
+
+    def _answer_firewall(self, answer):
+        """Answer the prompt on a real terminal, with sudo replaced by a recorder."""
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as bin_dir:
+            log = Path(bin_dir) / "log"
+            log.touch()
+            fake = Path(bin_dir) / "sudo"
+            fake.write_text(f'#!/bin/bash\necho "$*" >> "{log}"\n')
+            fake.chmod(0o755)
+            env = {**self._etc(tmp), "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+            master, slave = pty.openpty()
+            try:
+                os.write(master, answer.encode() + b"\n")
+                subprocess.run([str(SETUP), "firewall"], env=env, stdin=slave,
+                               capture_output=True, check=True, timeout=10)
+            finally:
+                os.close(master)
+                os.close(slave)
+            return log.read_text().splitlines()
+
+    def test_firewall_changes_only_after_yes(self):
+        for answer in ("", "n", "yikes"):
+            self.assertEqual(self._answer_firewall(answer), [])
+        self.assertEqual(self._answer_firewall("y"), [
+            "ufw allow 1714:1764/tcp comment KDE Connect",
+            "ufw allow 1714:1764/udp comment KDE Connect",
+        ])
+
+    def test_firewall_never_runs_without_a_terminal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run([str(SETUP), "firewall"], env={**self._etc(tmp), "PATH": "/usr/bin"},
+                                    input="y\n", capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0)
+            self.assertIn("Run them in a terminal", result.stdout)
 
     def test_uninstall_removes_new_autostart_mark(self):
         with tempfile.TemporaryDirectory() as tmp:

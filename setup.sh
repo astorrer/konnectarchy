@@ -47,12 +47,54 @@ remove_folio() {
   fi
 }
 
+# 0: KDE Connect can be reached. 1: ufw blocks its ports. 2: cannot tell.
+# These files are world-readable, so checking never needs sudo.
+firewall_status() {
+  local etc=${KONNECTARCHY_ETC:-/etc} proto
+  grep -qsi '^ENABLED=yes' "$etc/ufw/ufw.conf" || return 0
+  grep -qsi '^DEFAULT_INPUT_POLICY="\?ACCEPT' "$etc/default/ufw" && return 0
+  [[ -r $etc/ufw/user.rules ]] || return 2
+  for proto in tcp udp; do
+    grep -q "^### tuple ### allow $proto 1714:1764 " "$etc/ufw/user.rules" || return 1
+  done
+}
+
+open_firewall() {
+  local status=0 answer=""
+  firewall_status || status=$?
+  if (( status == 0 )); then
+    echo "The firewall already lets KDE Connect through."
+    return 0
+  fi
+  echo
+  echo "KDE Connect needs incoming connections on ports 1714-1764, and ufw is on."
+  echo "Opening them lets devices on any network you join reach KDE Connect. Pairing"
+  echo "still needs your approval. These commands need your password:"
+  echo
+  echo "  sudo ufw allow 1714:1764/tcp comment 'KDE Connect'"
+  echo "  sudo ufw allow 1714:1764/udp comment 'KDE Connect'"
+  echo
+  if [[ ! -t 0 ]]; then
+    echo "Run them in a terminal if your phone does not appear."
+    return 0
+  fi
+  read -r -p "Run them now? [y/N] " answer || true
+  if [[ ! $answer =~ ^[Yy]([Ee][Ss])?$ ]]; then
+    echo "Firewall left unchanged."
+    return 0
+  fi
+  sudo ufw allow 1714:1764/tcp comment 'KDE Connect' &&
+    sudo ufw allow 1714:1764/udp comment 'KDE Connect'
+}
+
 case ${1:-} in
+  firewall-status) firewall_status; exit $? ;;
+  firewall) open_firewall; exit $? ;;
   folio-status) owned_folio && [[ -f $FOLIO_DIR/manifest.json ]]; exit $? ;;
   folio) install_folio; exit 0 ;;
   remove-folio) remove_folio; exit 0 ;;
   uninstall|"") ;;
-  *) echo "Usage: setup.sh [folio|folio-status|remove-folio|uninstall]" >&2; exit 2 ;;
+  *) echo "Usage: setup.sh [firewall|firewall-status|folio|folio-status|remove-folio|uninstall]" >&2; exit 2 ;;
 esac
 
 owned_autostart() {
@@ -71,7 +113,9 @@ uninstall() {
   echo
   echo "Left in place (shared, or yours to decide):"
   echo "  - the kdeconnect package"
-  echo "  - ufw rules for 1714-1764, if they were added"
+  echo "  - ufw rules for 1714-1764, if they were added. To remove them:"
+  echo "      sudo ufw delete allow 1714:1764/tcp"
+  echo "      sudo ufw delete allow 1714:1764/udp"
   echo "  - ~/.local/share/kpeoplevcard/kdeconnect-* (synced contacts)"
   echo
   echo "Remove the plugin with:"
@@ -114,6 +158,8 @@ if ! pgrep -u "$USER" -x kdeconnectd >/dev/null; then
   echo "Starting kdeconnectd..."
   setsid "$DAEMON" >/dev/null 2>&1 &
 fi
+
+open_firewall || echo "The firewall was not changed. Run setup.sh firewall to try again." >&2
 
 echo
 echo "Konnectarchy is ready. Open KDE Connect on the phone, on the same Wi-Fi, and pair from the bar."
