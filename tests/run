@@ -28,6 +28,7 @@ run "sms" python3 tests/test_sms.py
 run "notifications" python3 tests/test_notifications.py
 run "media" python3 tests/test_media.py
 run "devices" python3 tests/test_devices.py
+run "tailnet" python3 tests/test_tailnet.py
 run "files" python3 tests/test_files.py
 if command -v dbus-run-session >/dev/null 2>&1; then
   run "watch" dbus-run-session -- env KONNECT_TEST_BUS=1 python3 tests/test_watch.py
@@ -47,7 +48,7 @@ if [[ -x $qmllint_bin && -d $OMARCHY_PATH/shell ]]; then
   trap 'rm -f "$imports/qs"; rmdir "$imports"' EXIT
   ln -s "$OMARCHY_PATH/shell" "$imports/qs"
   run "qmllint" "$qmllint_bin" -I "$imports" \
-    Panel.qml Monitor.qml Service.qml SmsView.qml NotificationsView.qml CopyChip.qml ConnectIcon.qml
+    Panel.qml TailnetView.qml Monitor.qml Service.qml SmsView.qml NotificationsView.qml CopyChip.qml ConnectIcon.qml
 else
   echo "skip qmllint"
 fi

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
+import re
 import subprocess
+import sys
 
 import gi
 
@@ -163,6 +166,41 @@ def cmd_conversation(args: list[str]) -> None:
     )
 
 
+def cmd_sms_submit(args: list[str]) -> None:
+    """Keep the recipient and body out of the shell's process arguments."""
+    try:
+        raw = sys.stdin.buffer.readline(32769)
+        if args or len(raw) > 32768:
+            raise ValueError
+        payload = json.loads(raw)
+        if not isinstance(payload, dict):
+            raise ValueError
+        device = payload["device"]
+        text = payload["text"]
+        if not isinstance(device, str) or not device or bound.ident(device) != device:
+            raise ValueError
+        if not isinstance(text, str) or not text.strip() or "\0" in text or len(text) > bound.MAX_TEXT_CHARS:
+            raise ValueError
+        text.encode("utf-8")
+        if set(payload) == {"device", "text", "thread"}:
+            thread = payload["thread"]
+            if not isinstance(thread, str) or not re.fullmatch(r"[0-9]{1,16}", thread) or int(thread) > 2**53-1:
+                raise ValueError
+            cmd_sms_reply([device, thread, text])
+        elif set(payload) == {"device", "text", "number"}:
+            number = payload["number"]
+            if not isinstance(number, str) or len(number) > 64:
+                raise ValueError
+            number = re.sub(r"[ ().-]", "", number)
+            if not re.fullmatch(r"\+?[0-9]{7,15}", number):
+                raise ValueError
+            cmd_sms_send([device, number, text])
+        else:
+            raise ValueError
+    except (ValueError, RecursionError, KeyError, GLib.Error):
+        fail("SMS submission failed")
+
+
 def cmd_sms_reply(args: list[str]) -> None:
     if len(args) < 3:
         fail("Usage: sms-reply <device-id> <thread-id> <text>")
@@ -182,7 +220,11 @@ def cmd_sms_reply(args: list[str]) -> None:
             "replyToConversation",
             GLib.Variant("(xsav)", (thread_id, text, [])),
         )
-    except GLib.Error:
+    except GLib.Error as error:
+        if Gio.DBusError.get_remote_error(error) not in (
+            "org.freedesktop.DBus.Error.UnknownMethod", "org.freedesktop.DBus.Error.InvalidArgs"
+        ):
+            raise
         call(
             bus,
             device_path(device_id),
@@ -210,7 +252,11 @@ def cmd_sms_send(args: list[str]) -> None:
             "sendWithoutConversation",
             GLib.Variant("(avsav)", (addresses, text, [])),
         )
-    except GLib.Error:
+    except GLib.Error as error:
+        if Gio.DBusError.get_remote_error(error) not in (
+            "org.freedesktop.DBus.Error.UnknownMethod", "org.freedesktop.DBus.Error.InvalidArgs"
+        ):
+            raise
         call(
             bus,
             plugin_path(device_id, "sms"),

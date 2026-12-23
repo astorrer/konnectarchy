@@ -1,5 +1,5 @@
 #!/bin/bash
-# Install kdeconnect, open the discovery ports, start the daemon, and autostart it.
+# Install kdeconnect, start the daemon, and autostart it.
 # `setup.sh uninstall` only undoes Konnectarchy-owned files. It does not remove kdeconnect.
 
 set -euo pipefail
@@ -97,14 +97,6 @@ done
 if [[ -z $DAEMON ]]; then
   echo "kdeconnect installed, but kdeconnectd was not found." >&2
   exit 1
-fi
-
-echo "Opening ports 1714-1764 (TCP/UDP) if ufw is active..."
-if command -v ufw >/dev/null && sudo ufw status 2>/dev/null | grep -qi '^Status: active'; then
-  sudo ufw allow 1714:1764/tcp comment 'KDE Connect' || true
-  sudo ufw allow 1714:1764/udp comment 'KDE Connect' || true
-else
-  echo "ufw is not active; skipped firewall rules."
 fi
 
 mkdir -p "$HOME/.config/autostart"

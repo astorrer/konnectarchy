@@ -311,6 +311,62 @@ def _terminate_group(proc, timeout: float = 2) -> None:
             proc.wait()
 
 
+def read_output(command: list[str], limit: int, timeout: float) -> bytes:
+    proc = subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    deadline = time.monotonic() + timeout
+    fd = proc.stdout.fileno()
+    os.set_blocking(fd, False)
+    chunks: list[bytes] = []
+    total = 0
+    timed_out = False
+    oversized = False
+    try:
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                timed_out = True
+                break
+            ready, _, _ = select.select([fd], [], [], remaining)
+            if not ready:
+                timed_out = True
+                break
+            try:
+                chunk = os.read(fd, 4096)
+            except OSError:
+                continue
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > limit:
+                oversized = True
+                break
+            chunks.append(chunk)
+        if not timed_out and not oversized:
+            try:
+                proc.wait(timeout=max(0, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                timed_out = True
+    finally:
+        if timed_out or oversized or proc.returncode is None:
+            _terminate_group(proc)
+        try:
+            proc.stdout.close()
+        except OSError:
+            pass
+    if timed_out:
+        raise TimeoutError
+    if oversized:
+        raise ValueError
+    if proc.returncode:
+        raise OSError
+    return b"".join(chunks)
+
+
 def cmd_send_clipboard(args: list[str]) -> None:
     bus, device_id = require_device(args[0] if args else "")
     try:
@@ -324,51 +380,13 @@ def cmd_send_clipboard(args: list[str]) -> None:
         exe = _wl_paste_path()
         if not exe:
             fail("wl-paste is not installed")
-        proc = subprocess.Popen(
-            [exe, "--no-newline"],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
-        deadline = time.monotonic() + CLIPBOARD_TIMEOUT
-        fd = proc.stdout.fileno()
-        os.set_blocking(fd, False)
-        chunks: list[bytes] = []
-        total = 0
-        timed_out = False
-        oversized = False
         try:
-            while True:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    timed_out = True
-                    break
-                ready, _, _ = select.select([fd], [], [], remaining)
-                if not ready:
-                    timed_out = True
-                    break
-                try:
-                    chunk = os.read(fd, 4096)
-                except OSError:
-                    continue
-                if not chunk:
-                    break
-                total += len(chunk)
-                if total > MAX_CLIPBOARD_BYTES:
-                    oversized = True
-                    break
-                chunks.append(chunk)
-        finally:
-            _terminate_group(proc)
-            try:
-                proc.stdout.close()
-            except OSError:
-                pass
-        if timed_out:
+            raw = read_output([exe, "--no-newline"], MAX_CLIPBOARD_BYTES, CLIPBOARD_TIMEOUT)
+        except TimeoutError:
             fail("Clipboard read timed out")
-        if oversized:
+        except (ValueError, OSError):
             fail("Clipboard read failed")
-        text = b"".join(chunks).decode("utf-8", errors="replace").strip()
+        text = raw.decode("utf-8", errors="replace").strip()
         if not text:
             fail("Clipboard is empty")
         cmd_share_text([device_id, text])

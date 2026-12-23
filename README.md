@@ -10,7 +10,7 @@ Pair a phone to the Omarchy bar over the KDE Connect protocol. Notifications, SM
 omarchy plugin add https://github.com/astorrer/konnectarchy.git --enable
 ```
 
-Click **Install Konnectarchy** in the panel. That installs `kdeconnect`, opens TCP/UDP `1714–1764` if `ufw` is active, and starts the daemon.
+Click **Install Konnectarchy** in the panel. That installs `kdeconnect`, starts the daemon, and enables autostart. Setup leaves firewall rules unchanged. If discovery is blocked, check whether your firewall permits KDE Connect on the trusted network you intend to use.
 
 On the phone, install **KDE Connect**, join the same Wi-Fi, and pair from the panel.
 
@@ -24,7 +24,9 @@ For names in SMS: KDE Connect → this computer → **Contacts**. Grant permissi
 - **New text** starts a message directly. In Messages, press `/` to search names, phone numbers and the latest text in each conversation. Use Up and Down to choose a match, Enter to open it, or Esc to clear the search.
 - The open inbox listens for conversation changes and reads updated summaries from KDE Connect’s local cache. A burst can contain multiple messages in one thread. Press `r` to fetch the thread again.
 - Picture messages show a thumbnail; other attachments show as a chip.
-- New message looks up names from synced contacts. You can still type a number.
+- Choose a specific number from synced contacts or type a full number. New messages always go to that number. Open a group thread to reply to the group.
+- **Enter** sends and **Shift+Enter** starts a new line. Up to 12 drafts stay in memory per panel, keyed by phone and conversation, including one new-message draft per phone. Restarting the shell clears them.
+- The panel passes the number and message to the helper over standard input. It clears a draft when KDE Connect accepts the request. Delivery can still fail on the phone. If submission is unconfirmed, check the phone before retrying.
 - 2FA codes and http(s) links get a copy chip. They are copied, never opened.
 - Notifications, messages, ping, ring, clipboard, and file share are in the panel.
 - In Notifications, dismiss one with the row button or `d`. Dismiss all stays at the top.
@@ -44,6 +46,12 @@ From the home screen, `w` starts a text, `v` toggles previews, `+` and `-` chang
 Use **Send files** to select up to 100 local files. Konnectarchy checks the entire selection before asking KDE Connect to send it. The destination stays fixed even if another phone connects.
 
 For **Browse**, enable filesystem access in the phone's KDE Connect settings and grant access to the folders you want to share. Install the optional desktop dependency with `omarchy pkg add sshfs`. Choose **Browse** or press `b` to open the phone's mounted storage in your default file manager. The plugin mounts storage only when you ask.
+
+### Tailscale
+
+With Tailscale running on both devices, open **Settings → Tailscale devices**. Check the name and IPv4 address, then select **Add** and confirm. KDE Connect saves the address for discovery across networks. Pair in KDE Connect as usual. **Remove** forgets that address without unpairing. This list also includes addresses added in KDE Connect itself.
+
+The panel reads local `tailscale status --json` on opening, refresh and confirmation. It shows up to 128 peers and checks the peer ID and address again before saving. Online status refers to Tailscale. KDE Connect still needs to be running and reachable under your network policy. The plugin leaves Tailscale settings, access rules and firewall configuration alone.
 
 ### Folio integration
 

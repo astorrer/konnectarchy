@@ -81,23 +81,20 @@ assert(sandbox.looksLikePhone("Ada") === false, "name is not a phone")
 assert(sandbox.contactLabel({ name: "Ada", phone: "+1" }) === "Ada", "contact label prefers name")
 assert(sandbox.filterContacts([{ name: "Gabby Storrer", phone: "+1-801", phones: ["+1-801"] }, { name: "Wyze", phone: "100" }], "gabb").length === 1, "filter contacts by name")
 assert(sandbox.filterContacts([{ name: "Ada", phone: "555-0100", phones: ["555-0100"] }], "555").length === 1, "filter contacts by number")
-assert(sandbox.phonesMatch("+18018658491", "801-865-8491") === true, "js phone match")
-assert(sandbox.phonesMatch("64241", "+18018658491") === false, "short code is not a match")
-assert(sandbox.findConversationForContact(
-  [{ threadId: 9, addresses: ["+1-801-865-8491"] }],
-  { name: "Gabby", phone: "8018658491", phones: ["8018658491", "+18018658491"] }
-).threadId === 9, "compose finds the existing thread")
-assert(sandbox.findConversationForContact(
-  [{ threadId: 9, addresses: ["+1-801-865-8491"] }],
-  { name: "Other", phone: "+15555550100", phones: ["+15555550100"] }
-) === null, "unknown number has no thread")
-assert(sandbox.findConversationForContact(
-  [
-    { threadId: 1, addresses: ["+18018658491", "+15555550100"] },
-    { threadId: 2, addresses: ["801-865-8491"] }
-  ],
-  { name: "Gabby", phones: ["+18018658491"] }
-).threadId === 2, "compose prefers a 1:1 thread over a group")
+const matches = sandbox.filterContacts([{ name: "Ada", phones: ["555-0100", "555-0199"] }], "5550199")
+assert(matches.length === 1 && matches[0].phone === "555-0199", "pick a specific secondary number")
+const direct = sandbox.smsPayload("device", null, matches[0].phone, "hello")
+assert(direct.number === "555-0199" && direct.thread === undefined, "direct text never routes to a group")
+assert(!sandbox.smsPayload("device", null, "Ada", "hello"), "partial contact search cannot send")
+assert(!sandbox.smsPayload("device", null, "5550100,5550199", "hello"), "one address only")
+assert(!sandbox.smsPayload("device", null, "5550100", "x".repeat(4097)), "reject oversized message")
+assert(sandbox.smsPayload("device", { threadId: 7 }, "", "hello").thread === "7", "explicit thread reply")
+let drafts = []
+for (let i = 0; i < 14; i++) drafts = sandbox.updateDrafts(drafts, "a/" + i, { text: "draft" })
+assert(drafts.length === 12 && drafts[0].key === "a/13", "drafts bounded by recency")
+drafts = sandbox.updateDrafts(drafts, "b/13", { text: "other phone" })
+drafts = sandbox.updateDrafts(drafts, "a/13", null)
+assert(drafts[0].key === "b/13" && drafts.length === 11, "clear only accepted draft")
 assert(sandbox.conversationTitle({ title: "Ada" }) === "Ada", "explicit title")
 assert(sandbox.conversationTitle({ names: ["Ada", "Bob"] }) === "Ada, Bob", "names title")
 assert(sandbox.conversationTitle({ addresses: ["+1", "+2"] }) === "+1, +2", "group title")

@@ -132,6 +132,14 @@ Ui.Panel {
       }
       return
     }
+    if (view === "tailscale") {
+      if (tailnet.pending) tailnet.pending = null
+      else {
+        view = "settings"
+        scrollCursorIntoView()
+      }
+      return
+    }
     if (view === "settings") {
       view = "main"
       armCursor()
@@ -155,6 +163,12 @@ Ui.Panel {
     settingIndex = 0
     cursorActive = true
     focusSection = "settings"
+  }
+
+  function openTailnet() {
+    view = "tailscale"
+    panelFlick.contentY = 0
+    settingIndex = 6
   }
 
   function openProject() {
@@ -185,6 +199,7 @@ Ui.Panel {
   }
 
   function currentItem() {
+    if (view === "tailscale") return tailnet.currentItem()
     if (view === "sms") return smsView.currentItem()
     if (view === "notifications") return notifyView.currentItem()
     if (focusSection === "setup") return setupButton
@@ -196,7 +211,8 @@ Ui.Panel {
       if (settingIndex === 2) return hideSmsRow
       if (settingIndex === 3) return batteryRow
       if (settingIndex === 5) return folioRow
-      if (settingIndex === 6) return unpairRow
+      if (settingIndex === 6) return tailnetRow
+      if (settingIndex === 7) return unpairRow
       return intervalRow
     }
     if (focusSection === "actions") {
@@ -228,6 +244,16 @@ Ui.Panel {
       if (dx !== 0) unpairConfirm.selectedIndex = unpairConfirm.selectedIndex === 0 ? 1 : 0
       return
     }
+    if (view === "tailscale") {
+      if (tailnet.pending) {
+        if (dx) peerConfirm.selectedIndex = 1 - peerConfirm.selectedIndex
+      } else if (dx < 0) goBack()
+      else if (dy) {
+        tailnet.moveCursor(dy)
+        scrollCursorIntoView()
+      }
+      return
+    }
     if (view === "settings") {
       if (dx !== 0 && settingIndex === 4) {
         bumpRefresh(dx > 0 ? 1 : -1)
@@ -241,7 +267,7 @@ Ui.Panel {
         activateCursor()
         return
       }
-      settingIndex = Math.max(0, Math.min(canUnpair ? 6 : 5, settingIndex + dy))
+      settingIndex = Math.max(0, Math.min(canUnpair ? 7 : 6, settingIndex + dy))
       scrollCursorIntoView()
       return
     }
@@ -316,6 +342,12 @@ Ui.Panel {
   }
 
   function activateCursor() {
+    if (view === "tailscale") {
+      if (!tailnet.pending) tailnet.choose(tailnet.cursor)
+      else if (peerConfirm.selectedIndex === 0) tailnet.pending = null
+      else tailnet.confirm()
+      return
+    }
     if (unpairConfirmOpen) {
       if (unpairConfirm.selectedIndex === 0) cancelUnpair()
       else confirmUnpair()
@@ -340,7 +372,8 @@ Ui.Panel {
       else if (settingIndex === 2) persistSettings({ hideSmsNotifications: !root.hideSmsNotifications })
       else if (settingIndex === 3) persistSettings({ showBattery: !root.showBattery })
       else if (settingIndex === 5) connect.configureFolio(false)
-      else if (settingIndex === 6 && canUnpair) requestUnpair(selectedDevice)
+      else if (settingIndex === 6) openTailnet()
+      else if (settingIndex === 7 && canUnpair) requestUnpair(selectedDevice)
       else bumpRefresh(1)
       return
     }
@@ -431,6 +464,7 @@ Ui.Panel {
     connect.refresh()
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
   } else {
+    if (view === "tailscale") view = "main"
     peek = false
     unpairConfirmOpen = false
     unpairDevice = null
@@ -544,6 +578,10 @@ Ui.Panel {
       onActivateRequested: root.activateCursor()
       onCloseRequested: root.goBack()
       onTabRequested: function(direction) {
+        if (tailnet.pending) {
+          peerConfirm.selectedIndex = 1 - peerConfirm.selectedIndex
+          return
+        }
         if (root.unpairConfirmOpen) {
           unpairConfirm.selectedIndex = unpairConfirm.selectedIndex === 0 ? 1 : 0
           return
@@ -551,6 +589,10 @@ Ui.Panel {
         root.switchPanel(direction)
       }
       onTextKey: function(t) {
+        if (root.view === "tailscale") {
+          if (!tailnet.pending && (t === "r" || t === "R")) tailnet.refresh()
+          return
+        }
         if (root.unpairConfirmOpen) return
         if (t === "/" && root.view === "sms" && smsView.page === "inbox") smsView.focusSearch()
         else if (t === "r" || t === "R") {
@@ -644,7 +686,7 @@ Ui.Panel {
 
         Flickable {
           id: panelFlick
-          visible: root.view === "main" || root.view === "settings"
+          visible: root.view === "main" || root.view === "settings" || root.view === "tailscale"
           Layout.fillWidth: true
           Layout.fillHeight: visible
           contentWidth: width
@@ -667,14 +709,14 @@ Ui.Panel {
             spacing: Style.space(8)
 
             Ui.PanelActionButton {
-              visible: root.view === "settings"
+              visible: root.view !== "main"
               iconText: "󰁍"
               tooltipText: strings.t("back")
               onClicked: root.goBack()
             }
             Text {
               textFormat: Text.PlainText
-              text: root.view === "settings" ? strings.t("settings") : "KONNECTARCHY"
+              text: root.view === "tailscale" ? "Tailscale" : root.view === "settings" ? strings.t("settings") : "KONNECTARCHY"
               color: root.dim
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
@@ -691,7 +733,7 @@ Ui.Panel {
               iconText: "󰑐"
               tooltipText: strings.t("refresh")
               foreground: root.foreground
-              onClicked: connect.refresh()
+              onClicked: root.view === "tailscale" ? tailnet.refresh() : connect.refresh()
             }
             Ui.PanelActionButton {
               visible: root.view === "main"
@@ -702,6 +744,7 @@ Ui.Panel {
             }
             Ui.ToggleSwitch {
               id: powerSwitch
+              visible: root.view !== "tailscale"
               checked: connect.active
               busy: connect.busy
               hasCursor: root.headerHasCursor
@@ -1093,6 +1136,15 @@ Ui.Panel {
 
           }
 
+          TailnetView {
+            id: tailnet
+            visible: root.view === "tailscale"
+            width: parent.width
+            service: connect
+            foreground: root.foreground
+            dim: root.dim
+          }
+
           Column {
             visible: connect.installed && root.view === "settings"
             width: parent.width
@@ -1245,15 +1297,24 @@ Ui.Panel {
             }
 
             Ui.Button {
+              id: tailnetRow
+              width: parent.width
+              text: strings.t("tailnet.settings")
+              foreground: root.foreground
+              hasCursor: root.focusSection === "settings" && root.settingIndex === 6
+              onClicked: root.openTailnet()
+              onHovered: function(on) { if (on) root.settingIndex = 6 }
+            }
+            Ui.Button {
               id: unpairRow
               visible: root.canUnpair
               width: parent.width
               iconText: "󰌺"
               text: strings.t("unpair")
               foreground: root.urgent
-              hasCursor: root.focusSection === "settings" && root.settingIndex === 6
+              hasCursor: root.focusSection === "settings" && root.settingIndex === 7
               onClicked: root.requestUnpair(root.selectedDevice)
-              onHovered: function(on) { if (on) root.settingIndex = 6 }
+              onHovered: function(on) { if (on) root.settingIndex = 7 }
             }
             Text {
               textFormat: Text.PlainText
@@ -1271,6 +1332,22 @@ Ui.Panel {
         }
       }
     }
+
+      Ui.ConfirmDialog {
+        id: peerConfirm
+        anchors.fill: parent
+        z: 20
+        opened: !!tailnet.pending
+        onOpenedChanged: selectedIndex = 0
+        message: tailnet.pending
+          ? strings.t(tailnet.pending.saved ? "tailnet.confirmRemove" : "tailnet.confirmAdd").arg(tailnet.pending.ip)
+          : ""
+        confirmText: strings.t(tailnet.pending && tailnet.pending.saved ? "tailnet.remove" : "tailnet.add")
+        foreground: root.foreground
+        fontFamily: root.fontFamily
+        onCanceled: tailnet.pending = null
+        onConfirmed: tailnet.confirm()
+      }
 
       Ui.ConfirmDialog {
         id: unpairConfirm
@@ -1336,7 +1413,7 @@ Ui.Panel {
         }
         Text {
           textFormat: Text.PlainText
-          text: "Adds kdeconnect, opens the ports, starts the daemon"
+          text: "Installs KDE Connect and starts it at login"
           color: root.dim
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption

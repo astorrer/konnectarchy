@@ -18,6 +18,35 @@ ColumnLayout {
   property bool cursorActive: false
   property int listIndex: 0
   property string draft: ""
+  property var drafts: []
+  property string draftKey: ""
+  property string failedKey: ""
+  readonly property bool sending: !!service && service.sending
+  readonly property string recipient: composeNumber || composeTo.trim()
+  readonly property var submission: composing && deviceId && service && deviceId === service.detailDeviceId
+    && draftKey === keyFor(thread) && (page !== "thread" || thread)
+    ? Model.smsPayload(deviceId, thread, recipient, draft) : null
+
+  function keyFor(conversation) {
+    return deviceId + "/" + (conversation ? String(conversation.threadId) : "new")
+  }
+
+  function saveDraft() {
+    if (!draftKey || draftKey !== keyFor(thread)) return
+    drafts = Model.updateDrafts(drafts, draftKey, {
+      text: draft, to: composeTo, name: composeName, number: composeNumber
+    })
+  }
+
+  function restoreDraft() {
+    draftKey = keyFor(thread)
+    var entry = drafts.find(function(item) { return item.key === root.draftKey })
+    var saved = entry ? entry.value : {}
+    composeName = saved.name || ""
+    composeNumber = saved.number || ""
+    composeTo = saved.to || ""
+    draft = saved.text || ""
+  }
   property string composeTo: ""
   property string composeNumber: ""
   property string composeName: ""
@@ -52,6 +81,7 @@ ColumnLayout {
 
   function openInbox() {
     search.clear()
+    draftKey = ""
     page = "inbox"
     thread = null
     listIndex = 0
@@ -66,7 +96,7 @@ ColumnLayout {
   function openThread(conversation) {
     thread = conversation
     page = "thread"
-    draft = ""
+    restoreDraft()
     cursorActive = true
     pinToNewest = true
     if (deviceId !== "" && conversation) service.loadThread(deviceId, conversation.threadId, conversation)
@@ -88,10 +118,7 @@ ColumnLayout {
   function openCompose() {
     page = "compose"
     thread = null
-    composeTo = ""
-    composeNumber = ""
-    composeName = ""
-    draft = ""
+    restoreDraft()
     cursorActive = true
     listIndex = 0
     if (deviceId !== "") {
@@ -101,22 +128,12 @@ ColumnLayout {
     Qt.callLater(function() { if (toField) toField.forceActiveFocus() })
   }
 
-  function openExistingCompose(phones) {
-    var existing = Model.findConversationForPhones(allConversations, phones)
-    if (!existing) return false
-    var pending = String(draft || "")
-    openThread(existing)
-    if (pending !== "") draft = pending
-    Qt.callLater(function() { if (draftField) draftField.forceActiveFocus() })
-    return true
-  }
-
   function pickContact(contact) {
-    if (!contact) return
-    if (openExistingCompose(Model.contactPhones(contact))) return
+    if (!contact || sending) return
     composeName = Model.contactLabel(contact)
     composeNumber = String(contact.phone || "")
     composeTo = composeName || composeNumber
+    saveDraft()
     listIndex = 0
     Qt.callLater(function() { if (draftField) draftField.forceActiveFocus() })
   }
@@ -240,7 +257,7 @@ ColumnLayout {
   function activateList() {
     if (page === "compose") {
       if (toField.activeFocus || (contactMatches.length > 0 && listIndex < contactMatches.length && !draftField.activeFocus)) {
-        if (contactMatches.length > 0 && !Model.looksLikePhone(composeTo)) {
+        if (!composeNumber && contactMatches.length > 0 && !Model.looksLikePhone(composeTo)) {
           pickContact(contactMatches[Math.max(0, Math.min(listIndex, contactMatches.length - 1))])
           return
         }
@@ -270,37 +287,28 @@ ColumnLayout {
   }
 
   function sendDraft() {
-    var text = String(draft || "").trim()
-    if (!service || !deviceId || text === "") return
-    if (page === "compose") {
-      if (!composeNumber && !Model.looksLikePhone(composeTo)) {
-        if (contactMatches.length === 0) return
-        pickContact(contactMatches[Math.max(0, Math.min(listIndex, contactMatches.length - 1))])
-      }
-      if (page === "compose") {
-        var number = String(composeNumber || composeTo || "").trim()
-        if (number === "" || (!composeNumber && !Model.looksLikePhone(number))) return
-        var existing = Model.findConversationForPhones(allConversations, [number])
-        if (existing) openThread(existing)
-        else {
-          service.smsSend(deviceId, number, text)
-          draft = ""
-          openInbox()
-          return
-        }
-      }
-    }
-    if (page === "thread" && thread) {
-      pinToNewest = true
-      service.smsReply(deviceId, thread.threadId, text)
-      draft = ""
-      listIndex = (service.messages || []).length
-      scrollToNewest()
-    }
+    if (!submission || sending) return
+    failedKey = ""
+    service.submitSms(draftKey, submission)
   }
 
   Connections {
     target: root.service
+    function onSendFinished(key, accepted) {
+      if (!accepted) {
+        root.failedKey = key
+        return
+      }
+      root.drafts = Model.updateDrafts(root.drafts, key, null)
+      if (root.draftKey !== key) return
+      root.draft = ""
+      if (root.page === "compose") root.openInbox()
+      else {
+        root.pinToNewest = true
+        root.listIndex = root.messages.length
+        root.scrollToNewest()
+      }
+    }
     function onConversationsChanged() {
       var n = (root.conversations || []).length
       if (root.page === "inbox") {
@@ -312,11 +320,6 @@ ColumnLayout {
           root.listIndex = Math.max(0, n - 1)
       }
       root._lastConvCount = n
-      if (root.page !== "compose") return
-      var phones = []
-      if (root.composeNumber) phones.push(root.composeNumber)
-      if (Model.looksLikePhone(root.composeTo)) phones.push(root.composeTo)
-      if (phones.length) root.openExistingCompose(phones)
     }
     function onMessagesChanged() {
       if (root.page !== "thread") return
@@ -562,7 +565,7 @@ ColumnLayout {
 
         Text {
           textFormat: Text.PlainText
-          visible: !root.loading && root.contactMatches.length === 0
+          visible: !root.loading && root.contactMatches.length === 0 && !Model.looksLikePhone(root.recipient)
           width: parent.width
           text: String(root.composeTo || "").trim() === ""
             ? "No contacts yet. Grant Contacts in KDE Connect, or type a number."
@@ -837,6 +840,8 @@ ColumnLayout {
 
     TextField {
       id: toField
+      enabled: !root.sending
+      maximumLength: 256
       visible: root.page === "compose"
       width: parent.width
       foreground: root.foreground
@@ -850,9 +855,10 @@ ColumnLayout {
           root.composeNumber = ""
         }
         root.listIndex = 0
+        root.saveDraft()
       }
       onAccepted: {
-        if (root.contactMatches.length > 0 && !Model.looksLikePhone(root.composeTo))
+        if (!root.composeNumber && root.contactMatches.length > 0 && !Model.looksLikePhone(root.composeTo))
           root.pickContact(root.contactMatches[Math.max(0, root.listIndex)])
         else
           draftField.forceActiveFocus()
@@ -874,31 +880,91 @@ ColumnLayout {
       }
     }
 
+    Text {
+      width: parent.width
+      textFormat: Text.PlainText
+      text: {
+        if (root.page === "thread") {
+          var addresses = (root.thread && root.thread.addresses) || []
+          return addresses.length > 1 ? strings.t("sms.group").arg(addresses.join(", ")) : addresses.join("")
+        }
+        if (Model.looksLikePhone(root.recipient)) return strings.t("sms.to").arg(root.recipient)
+        return strings.t("sms.choose")
+      }
+      visible: text !== ""
+      elide: Text.ElideRight
+      maximumLineCount: 2
+      wrapMode: Text.Wrap
+      color: root.foreground
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.caption
+    }
+
+    Text {
+      visible: root.sending || (root.failedKey !== "" && root.failedKey === root.draftKey)
+      width: parent.width
+      textFormat: Text.PlainText
+      text: strings.t(root.sending ? "sms.sending" : "sms.failed")
+      wrapMode: Text.WordWrap
+      color: root.foreground
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.caption
+    }
+
     RowLayout {
       width: parent.width
       spacing: Style.space(6)
-      TextField {
-        id: draftField
+      ScrollView {
         Layout.fillWidth: true
-        foreground: root.foreground
-        placeholderText: "Message"
-        text: root.draft
-        onTextChanged: if (text !== root.draft) root.draft = text
-        onAccepted: root.sendDraft()
-        hasCursor: root.page === "thread" && root.listIndex === root.messages.length
-        Keys.onPressed: function(event) {
-          if (event.key === Qt.Key_Escape) {
-            event.accepted = true
-            draftField.focus = false
-            root.openInbox()
-          } else if (event.key === Qt.Key_Up && root.page === "thread") {
-            event.accepted = true
-            draftField.focus = false
-            root.listIndex = Math.max(0, root.messages.length - 1)
-            root.releaseEditor()
-          } else if (event.key === Qt.Key_Up && root.page === "compose") {
-            event.accepted = true
-            toField.forceActiveFocus()
+        Layout.preferredHeight: Math.max(Style.space(38), Math.min(Style.space(112), draftField.implicitHeight))
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        clip: true
+        background: Rectangle {
+          color: "transparent"
+          border.color: draftField.activeFocus || (root.page === "thread" && root.listIndex === root.messages.length)
+            ? root.foreground : root.dim
+        }
+        TextArea {
+          id: draftField
+          color: root.foreground
+          placeholderTextColor: root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.body
+          padding: Style.space(9)
+          background: null
+          textFormat: TextEdit.PlainText
+          wrapMode: TextEdit.Wrap
+          readOnly: root.sending
+          placeholderText: strings.t("sms.placeholder")
+          text: root.draft
+          onTextChanged: {
+            if (text === root.draft) return
+            if (text.length > 4096) {
+              undo()
+              return
+            }
+            root.draft = text
+            root.saveDraft()
+          }
+          Keys.onPressed: function(event) {
+            if (event.key === Qt.Key_Escape) {
+              event.accepted = true
+              draftField.focus = false
+              root.openInbox()
+            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+              event.accepted = true
+              if (event.modifiers & Qt.ShiftModifier) {
+                if (!readOnly) insert(cursorPosition, "\n")
+              } else if (!event.isAutoRepeat) root.sendDraft()
+            } else if (event.key === Qt.Key_Up && lineCount === 1) {
+              event.accepted = true
+              if (root.page === "compose") toField.forceActiveFocus()
+              else {
+                draftField.focus = false
+                root.listIndex = Math.max(0, root.messages.length - 1)
+                root.releaseEditor()
+              }
+            }
           }
         }
       }
@@ -906,7 +972,7 @@ ColumnLayout {
         iconText: "󰒊"
         foreground: root.foreground
         fontFamily: root.fontFamily
-        enabled: String(root.draft || "").trim() !== "" && (root.page === "thread" || String(root.composeTo || "").trim() !== "")
+        enabled: !!root.submission && !root.sending
         onClicked: root.sendDraft()
       }
     }

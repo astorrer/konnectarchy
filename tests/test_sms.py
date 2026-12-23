@@ -1,4 +1,6 @@
 #!/usr/bin/python3
+import io
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -79,6 +81,40 @@ class SmsTest(unittest.TestCase):
         self.assertEqual(len(rows), sms.MAX_THREAD_MESSAGES)
         by_id = {row["id"]: row for row in rows}
         self.assertEqual(by_id[0]["body"], "edited")
+
+
+class SubmitTest(unittest.TestCase):
+    def submit(self, **values):
+        data = json.dumps({"device": "dev", "text": "hi\nthere", **values}).encode()
+        with patch.object(sys, "stdin", io.TextIOWrapper(io.BytesIO(data))):
+            sms.cmd_sms_submit([])
+
+    @patch.object(sms, "cmd_sms_send")
+    @patch.object(sms, "cmd_sms_reply")
+    def test_destination(self, reply, send):
+        self.submit(number="+1 (555) 555-0123")
+        send.assert_called_once_with(["dev", "+15555550123", "hi\nthere"])
+        reply.assert_not_called()
+        self.submit(thread="43")
+        reply.assert_called_once_with(["dev", "43", "hi\nthere"])
+
+    @patch.object(sms, "require_device")
+    def test_invalid_submission(self, require):
+        for args in ({"number": "5555555,5550123"}, {"thread": "-1"}, {"thread": "3", "number": "5550123"},
+                     {"thread": "3", "text": "x" * 4097}, {"thread": "3", "text": "x\0y"},
+                     {"device": "../dev", "number": "5550123"}):
+            with self.assertRaises(SystemExit):
+                self.submit(**args)
+        require.assert_not_called()
+
+    @patch.object(sms, "require_device", return_value=(None, "dev"))
+    @patch.object(sms, "call", side_effect=sms.GLib.Error("timeout"))
+    def test_no_retry_on_ambiguous_error(self, call, require):
+        for args in ({"thread": "5"}, {"number": "5550123"}):
+            with self.assertRaises(SystemExit):
+                self.submit(**args)
+            call.assert_called_once()
+            call.reset_mock()
 
 
 if __name__ == "__main__":

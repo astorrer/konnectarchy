@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.0
+
+- Add or remove individual Tailscale peer addresses in Settings. Each change requires confirmation.
+- Choose a contact’s specific number, write multiline texts and resume in-memory drafts. Keep unconfirmed messages for review and avoid retrying ambiguous sends.
+- Pass SMS submissions over standard input and leave firewall configuration to the user during setup.
+
 ## 1.6.3
 
 Remove the leading playback icon. Click the underlined player name beneath the track title to switch sources.

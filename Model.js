@@ -1,4 +1,4 @@
-var PLUGIN_VERSION = "1.6.3"
+var PLUGIN_VERSION = "1.7.0"
 var PROJECT_URL = "https://github.com/astorrer/konnectarchy"
 
 function scrollFlickToItem(flick, item, margin) {
@@ -260,61 +260,26 @@ function nextPlayer(media) {
 }
 
 function looksLikePhone(text) {
-  var digits = String(text || "").replace(/[\s\-()+]/g, "")
-  return digits.length >= 7 && /^\d+$/.test(digits)
+  var value = String(text || "")
+  return value.length <= 64 && /^\+?[0-9]{7,15}$/.test(value.replace(/[ ().-]/g, ""))
 }
 
-function canonicalizePhone(number) {
-  var text = String(number || "").replace(/[\s\-()+]/g, "").replace(/^0+/, "")
-  return text || String(number || "")
-}
-
-function phonesMatch(left, right) {
-  var first = canonicalizePhone(left)
-  var second = canonicalizePhone(right)
-  if (!first || !second) return false
-  var longer = first.length >= second.length ? first : second
-  var shorter = first.length >= second.length ? second : first
-  if (shorter.length <= 6 && longer.length > 6) return false
-  return longer.slice(longer.length - shorter.length) === shorter
-}
-
-function contactPhones(contact) {
-  var phones = contact && contact.phones
-  if (phones && typeof phones.length === "number" && phones.length > 0) return phones
-  if (contact && contact.phone) return [contact.phone]
-  return []
-}
-
-function findConversationForPhones(conversations, phones) {
-  var list = conversations || []
-  var nums = phones || []
-  var group = null
-  var i
-  var a
-  var p
-  var hit
-  for (i = 0; i < list.length; i++) {
-    var addresses = (list[i] && list[i].addresses) || []
-    hit = false
-    for (a = 0; a < addresses.length; a++) {
-      for (p = 0; p < nums.length; p++) {
-        if (phonesMatch(addresses[a], nums[p])) {
-          hit = true
-          break
-        }
-      }
-      if (hit) break
-    }
-    if (!hit) continue
-    if (addresses.length <= 1) return list[i]
-    if (!group) group = list[i]
+// A new text always targets the selected number. Only opening a thread permits a group reply.
+function smsPayload(device, thread, number, body) {
+  var text = String(body || "").trim()
+  if (!device || !text || text.length > 4096 || text.includes("\0")) return null
+  if (thread) {
+    if (!Number.isSafeInteger(thread.threadId) || thread.threadId < 0) return null
+    return { device: device, thread: String(thread.threadId), text: text }
   }
-  return group
+  if (!looksLikePhone(number)) return null
+  return { device: device, number: number, text: text }
 }
 
-function findConversationForContact(conversations, contact) {
-  return findConversationForPhones(conversations, contactPhones(contact))
+function updateDrafts(drafts, key, value) {
+  var next = drafts.filter(function(item) { return item.key !== key })
+  if (value && value.text) next.unshift({ key: key, value: value })
+  return next.slice(0, 12)
 }
 
 function contactLabel(contact) {
@@ -326,30 +291,21 @@ function contactLabel(contact) {
 
 function filterContacts(contacts, query) {
   var list = contacts || []
-  var q = String(query || "").replace(/\s+/g, " ").trim().toLowerCase()
+  var q = String(query || "").trim().toLowerCase()
+  var digits = /^[+()0-9 .-]+$/.test(q) ? q.replace(/\D/g, "") : ""
   var rows = []
-  var i
-  var j
-  for (i = 0; i < list.length; i++) {
+  for (var i = 0; i < list.length && rows.length < 512; i++) {
     var contact = list[i]
     if (!contact) continue
-    if (!q) {
-      rows.push(contact)
-      continue
+    var name = String(contact.name || "")
+    var phones = contact.phones && contact.phones.length ? contact.phones : [contact.phone]
+    for (var j = 0; j < phones.length && rows.length < 512; j++) {
+      var phone = String(phones[j] || "")
+      if (!phone || phones.indexOf(phone) !== j) continue
+      if (!q || name.toLowerCase().includes(q) || phone.includes(q)
+          || (digits && phone.replace(/\D/g, "").includes(digits)))
+        rows.push({ name: name, phone: phone })
     }
-    var name = String(contact.name || "").toLowerCase()
-    var hit = name.indexOf(q) !== -1
-    var phones = contact.phones
-    if (!hit && String(contact.phone || "").toLowerCase().indexOf(q) !== -1) hit = true
-    if (!hit && phones && typeof phones.length === "number") {
-      for (j = 0; j < phones.length; j++) {
-        if (String(phones[j] || "").toLowerCase().indexOf(q) !== -1) {
-          hit = true
-          break
-        }
-      }
-    }
-    if (hit) rows.push(contact)
   }
   return rows
 }

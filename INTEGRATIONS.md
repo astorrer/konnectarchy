@@ -25,8 +25,9 @@ The examples above informed the service lifecycle, signal batching, explicit the
 
 Phone browsing adapts the mount readiness checks from Pocket Extended and the bounded file-system probes from Devices. See [third-party notices](THIRD_PARTY_NOTICES.md) for source revisions and licenses. The optional Folio companion uses the file manager's own sidebar and Share menu contracts. Opening a phone returns its verified SSHFS mount to Folio, which avoids a dependency on KDE-specific URL handling.
 
+OmaKDEConnect inspired the Tailscale device picker and Pocket Extended informed the draft workflow. Konnectarchy reads local peer status on demand and rechecks the selected peer before saving its address through KDE Connect. Drafts stay in the panel process and are scoped to a phone and thread.
+
 ## Further integration ideas
 
-- Offer manual peer discovery for isolated Wi-Fi or VPN users. Show which network address will be added.
 - Add received-file actions that open the configured downloads folder, plus a shortcut to reveal the latest transfer.
 - Add per-device call notices and review how they interact with Omarchy's Do Not Disturb mode and KDE Connect's own notifications.

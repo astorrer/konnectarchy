@@ -35,11 +35,14 @@ from .sms import (
     cmd_sms_app,
     cmd_sms_reply,
     cmd_sms_send,
+    cmd_sms_submit,
 )
+from .tailnet import cmd_tailnet
 from .util import fail
 from .watch import cmd_watch
 
 COMMANDS = {
+    "tailnet": cmd_tailnet,
     "status": cmd_status,
     "watch": cmd_watch,
     "start": cmd_start,
@@ -60,6 +63,7 @@ COMMANDS = {
     "conversation": cmd_conversation,
     "sms-reply": cmd_sms_reply,
     "sms-send": cmd_sms_send,
+    "sms-submit": cmd_sms_submit,
     "sms-app": cmd_sms_app,
     "contacts": cmd_contacts,
     "notifications": cmd_notifications,

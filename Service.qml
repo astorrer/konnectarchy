@@ -40,7 +40,8 @@ Item {
 
   property bool _reloadNotifications: false
   property string _notifyDeviceId: ""
-  property bool _reloadThread: false
+  readonly property bool sending: sendProcess.running
+  signal sendFinished(string key, bool accepted)
 
   function setting(name, fallback) {
     var value = settings ? settings[name] : undefined
@@ -239,15 +240,6 @@ Item {
     messages = messages.concat([pending])
   }
 
-  function dropPending() {
-    var rows = []
-    for (var i = 0; i < messages.length; i++) {
-      if (messages[i] && messages[i].pending) continue
-      rows.push(messages[i])
-    }
-    messages = rows
-  }
-
   function refreshThread() {
     if (!smsDeviceId || smsThreadId === undefined || smsThreadId === null || smsThreadId === "") return
     runSms("refresh", ["conversation", smsDeviceId, String(smsThreadId), "0", "12"])
@@ -275,16 +267,33 @@ Item {
     runSms("older", ["conversation", id, String(threadId), String(have), String(have + 12)])
   }
 
-  function smsReply(id, threadId, text) {
-    smsDeviceId = id
-    smsThreadId = threadId
-    appendOutgoing(text)
-    _reloadThread = true
-    runAction(["sms-reply", id, String(threadId), text], "Sending…")
+  function submitSms(key, payload) {
+    if (sending || !payload || payload.device !== detailDeviceId) return
+    sendProcess.key = key
+    sendProcess.payload = payload
+    sendProcess.running = true
   }
 
-  function smsSend(id, number, text) {
-    runAction(["sms-send", id, number, text], "Sending…")
+  Process {
+    id: sendProcess
+    property string key: ""
+    property var payload
+    command: root.helper(["sms-submit"])
+    stdinEnabled: true
+    onStarted: write(JSON.stringify(payload) + "\n")
+    stdout: StdioCollector { id: sendResult; waitForEnd: true }
+    onExited: function(code) {
+      var accepted = false
+      try { accepted = code === 0 && JSON.parse(sendResult.text).ok === true }
+      catch (error) { accepted = false }
+      if (accepted && payload.thread !== undefined && payload.device === root.smsDeviceId
+          && payload.thread === String(root.smsThreadId)) {
+        root.appendOutgoing(payload.text)
+        threadRefreshTimer.restart()
+      }
+      payload = null
+      root.sendFinished(key, accepted)
+    }
   }
 
   function smsApp(id) {
@@ -423,8 +432,6 @@ Item {
         root.lastError = String(parsed.error || parsed.lastError)
         root.actionStatus = ""
         root._desired = -1
-        if (root._reloadThread) root.dropPending()
-        root._reloadThread = false
       } else {
         root.lastError = ""
       }
@@ -432,10 +439,6 @@ Item {
       if (root._reloadNotifications && root._notifyDeviceId) {
         root._reloadNotifications = false
         root.loadNotifications(root._notifyDeviceId)
-      }
-      if (root._reloadThread) {
-        root._reloadThread = false
-        threadRefreshTimer.restart()
       }
       if (root._actionQueue.length > 0) {
         var queued = root._actionQueue.shift()

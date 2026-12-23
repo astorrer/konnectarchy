@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "io.github.astorrer.konnectarchy",
   "name": "Konnectarchy",
-  "version": "1.6.3",
+  "version": "1.7.0",
   "author": "Aaron Storrer",
   "license": "MIT",
-  "description": "Phone connect for the Omarchy bar. Pair a phone over the KDE Connect protocol, then ping, ring, share files from Folio, browse phone storage, send the clipboard, control media, read notifications, and read or send SMS.",
+  "description": "Phone connect for the Omarchy bar. Pair with KDE Connect over your local network or Tailscale. Send texts, read notifications, control media, share the clipboard, browse phone storage and send files from Folio.",
   "kinds": ["bar-widget", "service"],
   "entryPoints": {
     "barWidget": "Panel.qml",
