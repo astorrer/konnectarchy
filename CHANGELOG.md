@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.2
+
+Restore round notification and unread dots while keeping the action icons plain and contact initials square.
+
 ## 1.6.1
 
 Use plain action icons, square contact initials and square status indicators. Tighten the spacing between action rows.

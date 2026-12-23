@@ -512,6 +512,7 @@ ColumnLayout {
                   anchors.right: parent.right
                   anchors.top: parent.top
                   width: Style.space(8)
+                  radius: width / 2
                   height: width
                   color: root.foreground
                 }

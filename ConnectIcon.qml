@@ -41,7 +41,7 @@ Item {
   }
 
   BorderSurface {
-    radius: 0
+    radius: width / 2
     visible: root.badge
     width: Math.max(7, parent.width * 0.38)
     height: width
